@@ -1,327 +1,133 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useWallets } from '@privy-io/react-auth/solana';
-import { Space_Grotesk, Inter } from 'next/font/google';
+import AppShell from '@/app/components/AppShell';
+import { TitleRow, Card, Skeleton } from '@/app/components/terminal/ui';
+import { usd, cents } from '@/lib/format';
 
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
-const inter = Inter({ subsets: ['latin'], weight: ['300', '400', '500', '600'] });
+interface Position { title: string; outcome: string; size: number; avgPrice: number; curPrice: number; currentValue: number; cashPnl: number; percentPnl: number; eventSlug?: string; slug?: string; icon?: string }
 
-
-function CopyIcon() {
-  return (
-    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-    </svg>
-  );
-}
-
-function ExternalIcon() {
-  return (
-    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-    </svg>
-  );
-}
+const PM_KEY = 'crada_pm_wallet';
+const rpc = (body: object) => fetch('/api/solana', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
 
 export default function PortfolioPage() {
-  const router = useRouter();
-  const { login, logout, authenticated } = usePrivy();
+  const { authenticated, login } = usePrivy();
   const { wallets } = useWallets();
-  const solWallet = wallets[0] ?? null;
+  const address = wallets[0]?.address ?? null;
+  const [sol, setSol] = useState<number | null>(null);
+  const [usdc, setUsdc] = useState<number | null>(null);
+  const [solPrice, setSolPrice] = useState<number | null>(null);
+  const [pmInput, setPmInput] = useState('');
+  const [pmWallet, setPmWallet] = useState<string | null>(null);
+  const [positions, setPositions] = useState<Position[] | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const address = solWallet?.address ?? null;
-  const shortAddr = address ? `${address.slice(0, 4)}...${address.slice(-4)}` : '—';
-  const walletName = solWallet?.standardWallet?.name ?? '';
-  const isEmbedded = walletName.toLowerCase().includes('privy') || walletName.toLowerCase().includes('embedded');
-  const walletLabel = isEmbedded ? 'Embedded Wallet' : (walletName || 'Wallet');
+  // Polymarket wallet to watch is remembered on this device only
+  useEffect(() => {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(PM_KEY); } catch { /* storage blocked */ }
+    if (saved) fetch(`/api/trader/${saved}`).then(r => r.json()).then(d => { setPmWallet(saved); setPositions(d.positions ?? []); }).catch(() => setPositions([]));
+  }, []);
 
-  const positions: never[] = [];
-  const activity: never[] = [];
+  useEffect(() => {
+    if (!address) return;
+    let cancelled = false;
+    Promise.all([
+      rpc({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [address] }),
+      rpc({ jsonrpc: '2.0', id: 2, method: 'getTokenAccountsByOwner', params: [address, { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' }, { encoding: 'jsonParsed' }] }),
+      fetch('/api/edge').then(r => r.json()).catch(() => null),
+    ]).then(([s, u, e]) => {
+      if (cancelled) return;
+      setSol((s.result?.value ?? 0) / 1e9);
+      setUsdc((u.result?.value ?? []).reduce((t: number, a: { account?: { data?: { parsed?: { info?: { tokenAmount?: { uiAmount?: number } } } } } }) => t + (a.account?.data?.parsed?.info?.tokenAmount?.uiAmount ?? 0), 0));
+      setSolPrice(e?.assets?.SOL?.spot ?? null);
+    }).catch(() => { if (!cancelled) { setSol(0); setUsdc(0); } });
+    return () => { cancelled = true; };
+  }, [address]);
 
-  const handleCopy = () => {
-    if (address) { navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+  const watch = (addr: string) => {
+    const a = addr.trim();
+    if (!/^0x[a-fA-F0-9]{40}$/.test(a)) return;
+    try { localStorage.setItem(PM_KEY, a); } catch { /* storage blocked */ }
+    setPmWallet(a); setPositions(null);
+    fetch(`/api/trader/${a}`).then(r => r.json()).then(d => setPositions(d.positions ?? [])).catch(() => setPositions([]));
   };
 
+  const open = (positions ?? []).filter(p => p.currentValue > 0.01);
+  const posValue = open.reduce((s, p) => s + p.currentValue, 0);
+  const pnl = open.reduce((s, p) => s + p.cashPnl, 0);
+  const cash = (usdc ?? 0) + (sol ?? 0) * (solPrice ?? 0);
+  const best = [...open].sort((a, b) => b.cashPnl - a.cashPnl)[0];
+
   return (
-    <div className={`${spaceGrotesk.className} min-h-screen text-white`} style={{ background: '#050505' }}>
+    <AppShell active="Portfolio" crumb={<b>Portfolio</b>}>
+      <TitleRow
+        title="Portfolio"
+        finding={!authenticated && !pmWallet ? 'Sign in with your Solana wallet to see your balances, and add your Polymarket wallet to see your positions.'
+          : open.length ? <>You&apos;re <b>{pnl >= 0 ? 'up' : 'down'} {usd(Math.abs(pnl), 2)}</b> across {open.length} Polymarket positions.{best && best.cashPnl > 0 ? <> Your best is <b>{best.title}</b> ({best.outcome}).</> : null}</>
+          : pmWallet && positions ? 'No open Polymarket positions on this wallet.' : 'Your balances and positions, in one place.'}
+        right={!authenticated ? <button className="btn primary" onClick={login}>Sign in</button> : undefined}
+      />
 
-      {/* Desktop sidebar spacer + header */}
-      <header
-        className="fixed top-0 w-full z-50 flex items-center justify-between px-6 md:px-12 h-16 border-b"
-        style={{ background: 'rgba(5,5,5,0.90)', backdropFilter: 'blur(24px)', borderBottomColor: 'rgba(255,255,255,0.08)' }}
-      >
-        <button onClick={() => router.push('/')}>
-          <img src="/crada-logo.png" alt="Crada" style={{ height: '56px', width: 'auto', objectFit: 'contain' }} />
-        </button>
-        <div className="hidden md:flex items-center gap-6 text-sm font-medium" style={{ color: 'rgba(255,255,255,0.4)' }}>
-          <button onClick={() => router.push('/')} className="hover:text-white transition-colors">Markets</button>
-          <button onClick={() => router.push('/signals')} className="hover:text-white transition-colors">Signals</button>
-          <button onClick={() => router.push('/edge')} className="hover:text-white transition-colors">Edge</button>
-          <span className="text-white">Portfolio</span>
-          <button onClick={() => router.push('/coming-soon')} className="hover:text-white transition-colors">Activity</button>
-        </div>
-        <div className="flex items-center gap-3">
-          {authenticated ? (
-            <button onClick={logout} className="text-xs px-3 py-1.5 rounded-full transition-all hover:text-white" style={{ color: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.10)' }}>
-              Sign out
-            </button>
-          ) : (
-            <button onClick={login} className="text-xs px-4 py-1.5 rounded-full font-bold text-white" style={{ background: '#7C3AED' }}>
-              Sign in
-            </button>
+      <section className="card kpis" style={{ marginTop: 20 }} aria-label="Summary">
+        <div><div className="l">Positions value</div><div className="v">{positions ? usd(posValue, 2) : '—'}</div><div className="d">Polymarket, marked to market</div></div>
+        <div><div className="l">Open P&amp;L</div><div className={`v ${positions && pnl !== 0 ? (pnl > 0 ? 'pos' : 'neg') : ''}`}>{positions ? `${pnl >= 0 ? '+' : '−'}${usd(Math.abs(pnl), 2)}` : '—'}</div><div className="d">since you entered</div></div>
+        <div><div className="l">Cash</div><div className="v">{address && usdc != null ? usd(usdc, 2) : '—'}</div><div className="d">USDC on Solana</div></div>
+        <div><div className="l">Open positions</div><div className="v">{positions ? open.length : '—'}</div><div className="d">{pmWallet ? 'on the watched wallet' : 'add a wallet below'}</div></div>
+      </section>
+
+      <div className="row">
+        <section className="card">
+          <div className="card-h"><h2>Polymarket positions</h2><span className="meta">{pmWallet ? <span className="num">{pmWallet.slice(0, 6)}…{pmWallet.slice(-4)}</span> : 'No wallet added'}</span></div>
+          <div className="card-b" style={{ paddingBottom: 6 }}>
+            <form onSubmit={e => { e.preventDefault(); watch(pmInput); }} style={{ display: 'flex', gap: 8 }}>
+              <input value={pmInput} onChange={e => setPmInput(e.target.value)} placeholder="Your Polymarket wallet address (0x…)" aria-label="Polymarket wallet address"
+                style={{ flex: 1, height: 32, background: 'var(--ground)', border: '1px solid var(--control)', borderRadius: 6, padding: '0 10px', color: 'var(--text)' }} />
+              <button className="btn">{pmWallet ? 'Change' : 'Add'}</button>
+            </form>
+            <p className="note" style={{ marginTop: 6 }}>Read-only. Find it under your Polymarket profile. Saved on this device only.</p>
+          </div>
+          {pmWallet && !positions ? <Skeleton rows={5} /> : open.length > 0 && (
+            <table>
+              <thead><tr><th>Market</th><th>Side</th><th className="r hide-sm">Shares</th><th className="r hide-md">Avg</th><th className="r">Now</th><th className="r">Value</th><th className="r">P&amp;L</th></tr></thead>
+              <tbody>
+                {open.sort((a, b) => b.currentValue - a.currentValue).map((p, i) => (
+                  <tr key={i} className="link" onClick={() => window.open(`https://polymarket.com/event/${p.eventSlug ?? p.slug}`, '_blank')}>
+                    <td style={{ whiteSpace: 'normal' }}><div className="qcell">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {p.icon ? <img src={p.icon} alt="" /> : <span className="ph" />}<span style={{ maxWidth: 340 }}>{p.title}</span></div></td>
+                    <td><span className={p.outcome.toLowerCase() === 'no' ? 'side-no' : 'side-yes'}>{p.outcome}</span></td>
+                    <td className="r num hide-sm">{Math.round(p.size).toLocaleString()}</td>
+                    <td className="r num hide-md">{cents(p.avgPrice)}</td>
+                    <td className="r num">{(p.curPrice * 100).toFixed(1)}¢</td>
+                    <td className="r num">{usd(p.currentValue, 2)}</td>
+                    <td className={`r num ${p.cashPnl >= 0 ? 'pos' : 'neg'}`}>{p.cashPnl >= 0 ? '+' : '−'}{usd(Math.abs(p.cashPnl), 2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-        </div>
-      </header>
+          {pmWallet && positions && open.length === 0 && <p className="empty">No open positions on this wallet.</p>}
+        </section>
 
-      <main className="pt-20 pb-32 px-4 sm:px-6 md:pl-72 md:pr-10 max-w-[1440px] mx-auto space-y-5">
-
-        {/* Profile card — top of page */}
-        <div
-          className="rounded-2xl p-5 flex items-center justify-between"
-          style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}
-        >
-          <div className="flex items-center gap-4">
-            {/* Avatar — generated from wallet address initials or default */}
-            <div
-              className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-bold text-white flex-shrink-0"
-              style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)' }}
-            >
-              {address ? address.slice(0, 2).toUpperCase() : 'CR'}
-            </div>
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <p className="text-sm font-bold text-white">
-                  {address ? `${address.slice(0, 6)}...${address.slice(-4)}` : 'Terminal User'}
-                </p>
-                <div className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-bold" style={{ background: 'rgba(77,224,130,0.10)', border: '1px solid rgba(77,224,130,0.25)', color: '#4de082' }}>
-                  <div className="w-1 h-1 rounded-full" style={{ background: '#4de082' }} />
-                  Live
-                </div>
-              </div>
-              <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full" style={{ background: 'rgba(124,58,237,0.12)', border: '1px solid rgba(124,58,237,0.25)', color: '#c4b5fd' }}>
-                Verified Quant
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded-full" style={{ color: '#4de082', border: '1px solid rgba(77,224,130,0.20)' }}>
-              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: '#4de082' }} />
-              Solana Mainnet
-            </div>
-            {!authenticated && (
-              <button onClick={login} className="text-xs px-3 py-1.5 rounded-full font-bold text-white" style={{ background: '#7C3AED' }}>Connect</button>
+        <aside className="stack">
+          <Card title="Wallet" meta={address ? <button className="num" onClick={() => { navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copied' : `${address.slice(0, 4)}…${address.slice(-4)}`}</button> : undefined}>
+            {!address ? <p className="muted">{authenticated ? 'No Solana wallet linked to this account yet.' : 'Sign in to see your SOL and USDC.'}</p> : (
+              <dl className="kv">
+                <dt>USDC</dt><dd className="num">{usdc == null ? '…' : usd(usdc, 2)}</dd>
+                <dt>SOL</dt><dd className="num">{sol == null ? '…' : <>{sol.toFixed(4)}{solPrice ? <span className="faint"> · {usd(sol * solPrice, 2)}</span> : null}</>}</dd>
+                <dt>Total</dt><dd className="num">{usdc == null ? '…' : usd(cash, 2)}</dd>
+              </dl>
             )}
-          </div>
-        </div>
-
-        {/* Wallet Card */}
-        <div
-          className="rounded-2xl p-6 relative overflow-hidden"
-          style={{ background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)', boxShadow: '0 0 40px rgba(124,58,237,0.10)' }}
-        >
-          {/* Glow blob */}
-          <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full opacity-20 pointer-events-none" style={{ background: '#7c3aed', filter: 'blur(60px)' }} />
-
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.25em] mb-2" style={{ color: 'rgba(255,255,255,0.35)' }}>My Wallet</p>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-mono" style={{ color: 'rgba(255,255,255,0.7)' }}>{shortAddr}</span>
-                {address && (
-                  <button onClick={handleCopy} className="transition-colors hover:text-white" style={{ color: 'rgba(255,255,255,0.35)' }}>
-                    {copied ? <span className="text-[10px] text-green-400">Copied!</span> : <CopyIcon />}
-                  </button>
-                )}
-              </div>
-            </div>
-            <span
-              className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full"
-              style={{ background: 'rgba(124,58,237,0.15)', border: '1px solid rgba(124,58,237,0.30)', color: '#c4b5fd' }}
-            >
-              {address ? walletLabel : 'Not Connected'}
-            </span>
-          </div>
-
-          {/* Balance */}
-          <div className="mb-5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.25em] mb-1" style={{ color: 'rgba(255,255,255,0.35)' }}>Available Liquidity</p>
-            <p className="text-4xl sm:text-5xl font-bold text-white" style={{ letterSpacing: '-0.02em' }}>
-              {address ? '—' : '$0.00'}
-            </p>
-            <p className="text-sm mt-1" style={{ color: 'rgba(255,255,255,0.4)' }}>
-              USDC · Solana
-            </p>
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex gap-3 flex-wrap">
-            <button
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white transition-all hover:brightness-110"
-              style={{ background: '#7C3AED', boxShadow: '0 0 16px rgba(124,58,237,0.30)' }}
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-              Add Funds
-            </button>
-            <button
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all hover:text-white"
-              style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)', color: 'rgba(255,255,255,0.7)' }}
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
-              Send
-            </button>
-          </div>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            {
-              label: 'Buy Crypto',
-              sub: 'via MoonPay',
-              icon: (
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
-              ),
-              onClick: () => {},
-            },
-            {
-              label: 'Swap',
-              sub: 'Jupiter',
-              icon: (
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
-              ),
-              onClick: () => {},
-            },
-            {
-              label: 'Receive',
-              sub: 'QR Code',
-              icon: (
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" /></svg>
-              ),
-              onClick: () => {},
-            },
-          ].map(action => (
-            <button
-              key={action.label}
-              onClick={action.onClick}
-              className="flex flex-col items-center gap-2 p-4 rounded-xl transition-all hover:border-white/20"
-              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-            >
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'rgba(124,58,237,0.15)', color: '#c4b5fd' }}>
-                {action.icon}
-              </div>
-              <div className="text-center">
-                <p className="text-xs font-bold text-white">{action.label}</p>
-                <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.35)' }}>{action.sub}</p>
-              </div>
-            </button>
-          ))}
-        </div>
-
-        {/* Open Positions */}
-        <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.08)' }}>
-          <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            <div className="flex items-center gap-3">
-              <h2 className="text-sm font-bold text-white">Open Positions</h2>
-              <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full" style={{ background: 'rgba(124,58,237,0.15)', border: '1px solid rgba(124,58,237,0.25)', color: '#c4b5fd' }}>
-                {positions.length} Active
-              </span>
-            </div>
-            <button onClick={() => router.push('/')} className="text-[10px] font-bold uppercase tracking-widest transition-colors hover:text-white" style={{ color: 'rgba(255,255,255,0.35)' }}>
-              Browse Markets
-            </button>
-          </div>
-
-          {positions.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-14 gap-3" style={{ background: 'rgba(255,255,255,0.02)' }}>
-              <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ color: 'rgba(255,255,255,0.12)' }}>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-              </svg>
-              <p className="text-sm font-medium" style={{ color: 'rgba(255,255,255,0.3)' }}>No open positions yet</p>
-              <button
-                onClick={() => router.push('/')}
-                className="text-xs font-bold px-4 py-2 rounded-lg transition-all hover:brightness-110"
-                style={{ background: 'rgba(124,58,237,0.2)', color: '#c4b5fd', border: '1px solid rgba(124,58,237,0.3)' }}
-              >
-                Browse Markets →
-              </button>
-            </div>
-          ) : null}
-        </div>
-
-        {/* Recent Activity */}
-        <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.08)' }}>
-          <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            <h2 className="text-sm font-bold text-white">Recent Activity</h2>
-            <button
-              onClick={() => router.push('/coming-soon')}
-              className="text-[10px] font-bold uppercase tracking-widest transition-colors hover:text-white"
-              style={{ color: 'rgba(255,255,255,0.35)' }}
-            >
-              View All
-            </button>
-          </div>
-
-          {activity.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-14 gap-3" style={{ background: 'rgba(255,255,255,0.02)' }}>
-              <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ color: 'rgba(255,255,255,0.12)' }}>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <p className="text-sm font-medium" style={{ color: 'rgba(255,255,255,0.3)' }}>No recent activity</p>
-              <p className={`${inter.className} text-[11px] text-center px-6`} style={{ color: 'rgba(255,255,255,0.2)' }}>
-                Your trades and transactions will appear here
-              </p>
-            </div>
-          ) : null}
-        </div>
-
-        {/* Crada signal footer nudge */}
-        <div
-          className={`${inter.className} flex items-center justify-between p-4 rounded-xl`}
-          style={{ background: 'rgba(124,58,237,0.06)', border: '1px solid rgba(124,58,237,0.15)' }}
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: '#7c3aed' }}>
-              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-            </div>
-            <div>
-              <p className="text-xs font-bold text-white">Crada Intelligence</p>
-              <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.4)' }}>3 new signals on your open positions</p>
-            </div>
-          </div>
-          <button onClick={() => router.push('/signals')} className="text-xs font-bold px-3 py-1.5 rounded-lg transition-all hover:brightness-110" style={{ background: '#7c3aed', color: 'white' }}>
-            View
-          </button>
-        </div>
-
-      </main>
-
-      {/* Mobile bottom nav */}
-      <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around px-2 py-3"
-        style={{ background: 'rgba(5,5,5,0.97)', backdropFilter: 'blur(20px)', borderTop: '1px solid rgba(255,255,255,0.08)' }}
-      >
-        {[
-          { label: 'Markets', path: '/', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg> },
-          { label: 'Signals', path: '/signals', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg> },
-          { label: 'Edge', path: '/edge', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg> },
-          { label: 'Portfolio', path: '/portfolio', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg> },
-          { label: 'Activity', path: '/coming-soon', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> },
-        ].map(tab => {
-          const active = tab.path === '/portfolio';
-          return (
-            <button key={tab.label} onClick={() => router.push(tab.path)} className="flex flex-col items-center gap-1 px-4 py-1 transition-all">
-              <span style={{ color: active ? '#7c3aed' : 'rgba(255,255,255,0.35)' }}>{tab.icon}</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: active ? '#7c3aed' : 'rgba(255,255,255,0.35)' }}>{tab.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-    </div>
+            {address && <a className="btn wide" style={{ marginTop: 12 }} href={`https://solscan.io/account/${address}`} target="_blank" rel="noreferrer">View on Solscan</a>}
+          </Card>
+          <Card title="Kalshi positions">
+            <p className="muted">Kalshi markets on Solana are held as tokens in your wallet. Positions bought through DFlow show here once in-app trading is switched on.</p>
+          </Card>
+        </aside>
+      </div>
+    </AppShell>
   );
 }
