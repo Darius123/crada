@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import AppShell from '@/app/components/AppShell';
 import { Card, GapStrip, Skeleton } from '@/app/components/terminal/ui';
 import { PriceChart, type Pt } from '@/app/components/terminal/charts';
+import JupiterTrade from '@/app/components/terminal/JupiterTrade';
 import { bestEdge, fairValue, hedgeFor, type Asset, type EdgeMarket } from '@/lib/edge';
 import type { PerpStats } from '@/lib/phoenix';
 import { pct, cents, usd, usdK, pts, daysUntil, shortDate, ago } from '@/lib/format';
@@ -127,6 +128,8 @@ export default function PolymarketPage() {
           </div>
         </section>
 
+        <div className="stack">
+        <JupiterTrade polymarketId={id} />
         <section className="card">
           <div className="card-h"><h2>Order book</h2><span className="meta">Polymarket · {multi && book?.outcome ? book.outcome : 'YES'}</span></div>
           <div className="card-b">
@@ -156,6 +159,7 @@ export default function PolymarketPage() {
             })()}
           </div>
         </section>
+        </div>
       </div>
 
       {multi && m?.outcomes && (
