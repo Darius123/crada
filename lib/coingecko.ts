@@ -49,3 +49,9 @@ export async function getRealizedVol(id: string, days = 90): Promise<number> {
   const variance = rets.reduce((a, r) => a + (r - mean) ** 2, 0) / (rets.length - 1);
   return Math.sqrt(variance * 365);
 }
+
+/** Daily closes for the last `days` days: [{ t: unix seconds, p: usd }]. */
+export async function getHistory(id: string, days = 90): Promise<{ t: number; p: number }[]> {
+  const data = await cg<{ prices: [number, number][] }>(`/coins/${id}/market_chart?vs_currency=usd&days=${days}&interval=daily`, 3600);
+  return data.prices.map(([t, p]) => ({ t: Math.floor(t / 1000), p }));
+}
