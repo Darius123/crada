@@ -71,7 +71,7 @@ export default function LeaderboardPage() {
             <div className="card-h"><h2>Top {Math.min(50, list.length) || ''} by {orderBy === 'PNL' ? 'profit' : 'volume'}, {PERIOD[period]}</h2></div>
             {!traders ? <Skeleton rows={10} /> : (
               <table style={{ marginTop: 8 }}>
-                <thead><tr><th>Trader</th><th className="r">Profit</th><th className="r hide-sm">Volume</th><th className="r hide-md">Profit per $ traded</th><th /></tr></thead>
+                <thead><tr><th>Trader</th><th className="r">Profit</th><th className="r hide-sm">Volume</th><th className="r hide-md">Profit per $ traded</th><th className="hide-sm" /></tr></thead>
                 <tbody>
                   {list.length === 0 && <tr><td colSpan={5} className="muted" style={{ height: 56 }}>No traders for this period.</td></tr>}
                   {list.map(x => (
@@ -85,7 +85,7 @@ export default function LeaderboardPage() {
                       <td className={`r num ${x.pnl >= 0 ? 'pos' : 'neg'}`}>{x.pnl >= 0 ? '+' : '−'}{usd(Math.abs(x.pnl))}</td>
                       <td className="r num hide-sm">{x.vol > 0 ? usd(x.vol) : <span className="faint">—</span>}</td>
                       <td className="r num hide-md">{x.vol > 0 ? (x.pnl / x.vol).toFixed(2) : <span className="faint">—</span>}</td>
-                      <td className="r"><button className="btn" style={{ height: 28 }} onClick={e => { e.stopPropagation(); toggleFollow(x.proxyWallet); }}>{followed.has(x.proxyWallet.toLowerCase()) ? 'Following' : 'Follow'}</button></td>
+                      <td className="r hide-sm"><button className="btn" style={{ height: 28 }} onClick={e => { e.stopPropagation(); toggleFollow(x.proxyWallet); }}>{followed.has(x.proxyWallet.toLowerCase()) ? 'Following' : 'Follow'}</button></td>
                     </tr>
                   ))}
                 </tbody>

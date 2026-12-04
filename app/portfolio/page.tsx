@@ -91,7 +91,7 @@ export default function PortfolioPage() {
           </div>
           {pmWallet && !positions ? <Skeleton rows={5} /> : open.length > 0 && (
             <table>
-              <thead><tr><th>Market</th><th>Side</th><th className="r hide-sm">Shares</th><th className="r hide-md">Avg</th><th className="r">Now</th><th className="r">Value</th><th className="r">P&amp;L</th></tr></thead>
+              <thead><tr><th>Market</th><th>Side</th><th className="r hide-sm">Shares</th><th className="r hide-md">Avg</th><th className="r hide-sm">Now</th><th className="r">Value</th><th className="r">P&amp;L</th></tr></thead>
               <tbody>
                 {open.sort((a, b) => b.currentValue - a.currentValue).map((p, i) => (
                   <tr key={i} className="link" onClick={() => window.open(`https://polymarket.com/event/${p.eventSlug ?? p.slug}`, '_blank')}>
@@ -101,7 +101,7 @@ export default function PortfolioPage() {
                     <td><span className={p.outcome.toLowerCase() === 'no' ? 'side-no' : 'side-yes'}>{p.outcome}</span></td>
                     <td className="r num hide-sm">{Math.round(p.size).toLocaleString()}</td>
                     <td className="r num hide-md">{cents(p.avgPrice)}</td>
-                    <td className="r num">{(p.curPrice * 100).toFixed(1)}¢</td>
+                    <td className="r num hide-sm">{(p.curPrice * 100).toFixed(1)}¢</td>
                     <td className="r num">{usd(p.currentValue, 2)}</td>
                     <td className={`r num ${p.cashPnl >= 0 ? 'pos' : 'neg'}`}>{p.cashPnl >= 0 ? '+' : '−'}{usd(Math.abs(p.cashPnl), 2)}</td>
                   </tr>

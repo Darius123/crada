@@ -65,7 +65,7 @@ export default function TraderPage() {
             </p>
           </div>
         </div>
-        <div className="stamp hide-sm">
+        <div className="stamp" style={{ flexWrap: 'wrap' }}>
           <button className="btn num" onClick={() => { navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copied' : `${address.slice(0, 6)}…${address.slice(-4)}`}</button>
           <button className={`btn ${following ? '' : 'primary'}`} disabled={busy} onClick={toggleFollow}>{following ? 'Following' : 'Follow'}</button>
         </div>
@@ -83,7 +83,7 @@ export default function TraderPage() {
           <div className="card-h"><h2>Open positions</h2><span className="meta">Polymarket</span></div>
           {!positions ? <Skeleton rows={8} /> : open.length === 0 ? <p className="empty">No open positions.</p> : (
             <table style={{ marginTop: 8 }}>
-              <thead><tr><th>Market</th><th>Side</th><th className="r hide-md">Avg</th><th className="r">Now</th><th className="r">Value</th><th className="r">P&amp;L</th><th /></tr></thead>
+              <thead><tr><th>Market</th><th>Side</th><th className="r hide-md">Avg</th><th className="r hide-sm">Now</th><th className="r hide-sm">Value</th><th className="r">P&amp;L</th><th /></tr></thead>
               <tbody>
                 {open.slice(0, 25).map((p, i) => (
                   <tr key={i}>
@@ -92,8 +92,8 @@ export default function TraderPage() {
                       {p.icon ? <img src={p.icon} alt="" /> : <span className="ph" />}<span style={{ maxWidth: 320 }}>{p.title}</span></div></td>
                     <td><span className={p.outcome.toLowerCase() === 'no' ? 'side-no' : 'side-yes'}>{p.outcome}</span></td>
                     <td className="r num hide-md">{cents(p.avgPrice)}</td>
-                    <td className="r num">{(p.curPrice * 100).toFixed(1)}¢</td>
-                    <td className="r num">{usd(p.currentValue)}</td>
+                    <td className="r num hide-sm">{(p.curPrice * 100).toFixed(1)}¢</td>
+                    <td className="r num hide-sm">{usd(p.currentValue)}</td>
                     <td className={`r num ${p.cashPnl >= 0 ? 'pos' : 'neg'}`}>{p.cashPnl >= 0 ? '+' : '−'}{usd(Math.abs(p.cashPnl))}</td>
                     <td className="r">{plan === 'free'
                       ? <button className="btn" style={{ height: 28 }} onClick={() => setUpsell(true)}>Copy trade</button>
