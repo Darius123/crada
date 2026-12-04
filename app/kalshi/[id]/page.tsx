@@ -7,6 +7,7 @@ import { useWallets, useSignAndSendTransaction } from '@privy-io/react-auth/sola
 import { PublicKey } from '@solana/web3.js';
 import bs58 from 'bs58';
 import { Space_Grotesk, Inter } from 'next/font/google';
+import EdgeCard from '@/app/components/EdgeCard';
 
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
 const inter = Inter({ subsets: ['latin'], weight: ['300', '400', '500', '600'] });
@@ -180,6 +181,17 @@ export default function KalshiMarketPage() {
   const [txError, setTxError] = useState<string | null>(null);
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
 
+  // Deep link from /edge: ?side=yes|no preselects the side Crada Edge recommends.
+  useEffect(() => {
+    const side = new URLSearchParams(window.location.search).get('side');
+    if (side === 'yes' || side === 'no') setTradeTab(side);
+  }, []);
+
+  const takeEdgeSide = (side: 'yes' | 'no') => {
+    setTradeTab(side);
+    if (window.innerWidth < 1024) setTradeModalOpen(true);
+  };
+
   useEffect(() => {
     if (activeTab !== 'news' || newsFetched) return;
     setNewsLoading(true);
@@ -250,7 +262,10 @@ export default function KalshiMarketPage() {
       const amtScaled = Math.round(amt * 1_000_000).toString();
       const params = new URLSearchParams({ inputMint: USDC_MINT, outputMint, amount: amtScaled, userPublicKey: publicKey.toBase58(), slippageBps: 'auto', prioritizationFeeLamports: 'auto', predictionMarketSlippageBps: '100' });
       const res = await fetch(`${DFLOW_QUOTE}?${params}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error ?? `Order failed (HTTP ${res.status})`);
+      }
       const orderData = await res.json();
       if (!orderData.transaction) throw new Error('No transaction returned');
       const txBytes = Uint8Array.from(atob(orderData.transaction), c => c.charCodeAt(0));
@@ -358,6 +373,9 @@ export default function KalshiMarketPage() {
               <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(5,5,5,1) 0%, transparent 55%)' }} />
             </div>
           )}
+
+          {/* Crada Edge — fair value for crypto price markets (renders nothing otherwise) */}
+          <EdgeCard ticker={market.id} onTakeSide={takeEdgeSide} />
 
           {/* Top badges */}
           <div className="flex items-center gap-3 flex-wrap">
