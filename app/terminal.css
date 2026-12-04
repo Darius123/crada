@@ -60,6 +60,14 @@
   & .live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pos); }
   & .wallet { height: 32px; display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--control); border-radius: var(--radius); }
   & .wallet i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  & .acct { position: relative; }
+  & .acct-scrim { position: fixed; inset: 0; z-index: 49; }
+  & .acct-menu { position: absolute; right: 0; top: 40px; z-index: 50; display: flex; flex-direction: column; min-width: 200px; padding: 6px;
+    background: var(--raised); border: 1px solid var(--control); border-radius: var(--radius); box-shadow: 0 12px 28px rgba(0,0,0,.6); }
+  & .acct-menu a, & .acct-menu button { display: block; width: 100%; text-align: left; padding: 9px 10px; border-radius: 4px; color: var(--text); white-space: nowrap; }
+  & .acct-menu a:hover, & .acct-menu button:hover { background: rgba(255,255,255,.06); }
+  & .acct-menu button { color: var(--neg); }
+  & .acct-id { padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--rule); color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
 
   & .canvas { margin-left: var(--rail); padding: calc(var(--top) + 28px) var(--pad) 64px; }
   & .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }

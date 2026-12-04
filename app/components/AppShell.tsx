@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { usePrivy } from '@privy-io/react-auth';
+import { usePrivy, useIdentityToken } from '@privy-io/react-auth';
 import { Public_Sans, IBM_Plex_Mono } from 'next/font/google';
 import '@/app/terminal.css';
 
@@ -32,7 +32,10 @@ export const NAV: { label: NavKey; path: string }[] = [
 /** Terminal shell: icon rail, top bar (breadcrumb, search, live, wallet), canvas. */
 export default function AppShell({ active, crumb, children }: { active: NavKey | null; crumb: ReactNode; children: ReactNode }) {
   const router = useRouter();
-  const { login, logout, authenticated, ready, user } = usePrivy();
+  const { login, logout: privyLogout, authenticated, ready, user } = usePrivy();
+  const { identityToken } = useIdentityToken();
+  // sign out of Privy and drop the private-beta cookie
+  const logout = () => fetch('/api/access/session', { method: 'DELETE' }).catch(() => {}).then(() => privyLogout());
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState(false);
   // private beta: null = checking, true = allowlisted, false = not on the list
@@ -42,22 +45,29 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
   // The terminal is members-only: signed-out visitors go back to the landing page.
   useEffect(() => { if (ready && !authenticated) router.replace('/'); }, [ready, authenticated, router]);
 
-  // Every email and wallet linked to this account; any one on the allowlist lets them in.
+  // Every email and wallet linked to this account (shown on the private-beta screen).
   const ids = (user?.linkedAccounts ?? []).flatMap(a => {
     const x = a as { address?: string; email?: string };
     return [x.address, x.email].filter((v): v is string => !!v);
   });
-  const idKey = ids.sort().join(',');
+  // The server checks Privy's signed identity token against the allowlist and sets the gate cookie.
+  const idKey = identityToken ?? '';
   useEffect(() => {
     if (!authenticated || !idKey) return;
     let cancelled = false;
-    fetch('/api/access/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: idKey.split(',') }) })
+    fetch('/api/access/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: idKey }) })
       .then(r => r.json()).then(d => { if (!cancelled) { setAccess(!!d.ok); setCheckedFor(idKey); } })
       .catch(() => { if (!cancelled) { setAccess(false); setCheckedFor(idKey); } });
     return () => { cancelled = true; };
   }, [authenticated, idKey]);
+  // No identity token shortly after sign-in means it can't be verified: treat as not on the list.
+  useEffect(() => {
+    if (!ready || !authenticated || idKey) return;
+    const t = setTimeout(() => { setAccess(false); setCheckedFor(''); }, 6000);
+    return () => clearTimeout(t);
+  }, [ready, authenticated, idKey]);
 
-  if (ready && authenticated && ((checkedFor === idKey && access === false) || !idKey)) {
+  if (ready && authenticated && checkedFor === idKey && access === false) {
     return (
       <div className={`terminal ${ui.variable} ${num.variable}`} style={{ display: 'grid', placeItems: 'center', padding: 24 }}>
         <div className="card" style={{ maxWidth: 420, padding: 28, textAlign: 'center' }}>
@@ -119,14 +129,18 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
         </form>
         <div className="right">
           {authenticated ? (
-            <div style={{ position: 'relative' }}>
-              <button className="wallet" onClick={() => setMenu(m => !m)} aria-expanded={menu}><i /><span className="num">{who}</span></button>
+            <div className="acct">
+              <button className="wallet" onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-haspopup="menu"><i /><span className="num">{who}</span></button>
               {menu && (
-                <div className="card" style={{ position: 'absolute', right: 0, top: 38, minWidth: 180, padding: 6, boxShadow: '0 12px 28px rgba(0,0,0,.6)', zIndex: 50 }}>
-                  <Link className="btn" style={{ width: '100%', justifyContent: 'flex-start', border: 0 }} href="/portfolio">Portfolio</Link>
-                  <Link className="btn" style={{ width: '100%', justifyContent: 'flex-start', border: 0 }} href="/pricing">Plans</Link>
-                  <button className="btn" style={{ width: '100%', justifyContent: 'flex-start', border: 0 }} onClick={() => { setMenu(false); logout(); }}>Sign out</button>
-                </div>
+                <>
+                  <div className="acct-scrim" onClick={() => setMenu(false)} aria-hidden="true" />
+                  <div className="acct-menu" role="menu" onKeyDown={e => { if (e.key === 'Escape') setMenu(false); }}>
+                    {user?.email?.address ? <div className="acct-id">{user.email.address}</div> : null}
+                    <Link role="menuitem" href="/portfolio" onClick={() => setMenu(false)}>Portfolio</Link>
+                    <Link role="menuitem" href="/pricing" onClick={() => setMenu(false)}>Plans</Link>
+                    <button role="menuitem" onClick={() => { setMenu(false); logout().then(() => router.replace('/')); }}>Sign out</button>
+                  </div>
+                </>
               )}
             </div>
           ) : (

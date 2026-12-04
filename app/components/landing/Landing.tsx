@@ -41,8 +41,7 @@ const PLANS = [
 ];
 
 export default function Landing({ onEnter }: { onEnter: () => void }) {
-  const [poly, setPoly] = useState<Row[]>([]);
-  const [kal, setKal] = useState<Row[]>([]);
+  const [poly, setPoly] = useState<Row[]>([]); // top rows across Polymarket and Kalshi
   const [edge, setEdge] = useState<{ markets: EdgeMarket[]; assets: AssetInfo } | null>(null);
   const [signals, setSignals] = useState<Signal[]>([]);
   const [moved, setMoved] = useState<{ ticker: string; title: string; h: { t: number; p: number }[] } | null>(null);
@@ -53,18 +52,16 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
   const [plan, setPlan] = useState(1);
 
   useEffect(() => {
-    fetch('/api/markets').then(r => r.json()).then(d => setPoly((d.markets ?? []).map((m: { question: string; probability: number; volume24h: number; category: string; image?: string }) => ({ q: m.question, p: m.probability, v24: m.volume24h, cat: m.category, venue: 'p' as const, img: m.image })))).catch(() => {});
-    fetch('/api/dflow').then(r => r.json()).then(d => setKal((d.markets ?? []).filter((m: { yesPct: number | null }) => m.yesPct != null).map((m: { question: string; yesPct: number; volume24h: number; category: string; image?: string }) => ({ q: m.question, p: m.yesPct / 100, v24: m.volume24h, cat: m.category, venue: 'k' as const, img: m.image })))).catch(() => {});
-    fetch('/api/edge').then(r => r.json()).then(d => d.markets && setEdge(d)).catch(() => {});
-    fetch('/api/signals').then(r => r.json()).then(d => {
+    // one public teaser endpoint; the rest of the API is members-only
+    fetch('/api/landing').then(r => r.json()).then(d => {
+      setPoly(d.rows ?? []);
+      if (d.edge?.markets) setEdge(d.edge);
       setSignals(d.signals ?? []);
-      const mv = (d.signals as Signal[] ?? []).find(s => s.kind === 'move' && s.venue === 'Kalshi' && !s.thin);
-      const ticker = mv?.href.split('/kalshi/')[1] ?? 'KXBTCMINY-27JAN01-45000.00';
-      fetch(`/api/kalshi/${ticker}/history`).then(r => r.json()).then(h => setMoved({ ticker, title: mv?.title ?? 'BTC dips to $45,000 before 2027', h: (h.history ?? []).slice(-30) })).catch(() => {});
+      if (d.moved) setMoved(d.moved);
     }).catch(() => {});
   }, []);
 
-  const ALL = useMemo(() => [...poly, ...kal].sort((a, b) => b.v24 - a.v24), [poly, kal]);
+  const ALL = poly;
   const priced = useMemo(() => (edge?.markets ?? []).map(m => {
     const a = edge!.assets[m.asset];
     const f = a.spot && a.vol ? fairValue(m, a.spot, a.vol * mult) : m.fair;
