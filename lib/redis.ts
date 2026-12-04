@@ -14,6 +14,14 @@ export interface Subscription {
   subscriptionCode: string;
   email: string;
   createdAt: number;
+  // Solana-native checkout fields (optional — absent for card/Lemon Squeezy subs)
+  paymentMethod?: 'card' | 'solana';
+  currency?: 'SOL' | 'USDC';
+  amount?: number; // base units paid (lamports for SOL, 1e6 for USDC)
+  txSignature?: string;
+  payer?: string; // wallet that paid
+  /** ms epoch when access lapses; undefined = no expiry (recurring card sub). */
+  expiresAt?: number;
 }
 
 export async function getSubscription(userId: string): Promise<Subscription | null> {
@@ -47,4 +55,17 @@ export async function isFollowing(userId: string, address: string): Promise<bool
 
 export async function getFollowing(userId: string): Promise<string[]> {
   return redis.smembers(`following:${userId}`);
+}
+
+/**
+ * Atomically claim a Solana tx signature so a single on-chain payment can never be
+ * replayed to activate multiple accounts. Returns true if this caller claimed it.
+ */
+export async function claimPaymentSignature(signature: string, userId: string): Promise<boolean> {
+  const ok = await redis.set(`solanapay:sig:${signature}`, userId, { nx: true });
+  return ok === 'OK';
+}
+
+export async function releasePaymentSignature(signature: string): Promise<void> {
+  await redis.del(`solanapay:sig:${signature}`);
 }

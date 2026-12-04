@@ -98,7 +98,7 @@ async function detectInsiderActivity(markets: any[]) {
       const uniqueAddresses = new Set(recentTrades.map((t: any) => t.maker || t.address || t.transactionHash));
       const totalValue = recentTrades.reduce((sum: number, t: any) => sum + parseFloat(t.usdcSize || t.size || '0'), 0);
 
-      if (uniqueAddresses.size >= 3 && totalValue > 5000) {
+      if (uniqueAddresses.size >= 3 && totalValue > 100000) {
         let prob = 0.5;
         try {
           const prices = JSON.parse(m.outcomePrices || '["0.5","0.5"]');
@@ -117,7 +117,7 @@ async function detectInsiderActivity(markets: any[]) {
           signalType: 'insider',
           typeLabel: 'Insider alert',
           typeBadge: 'purple',
-          explanation: `${uniqueAddresses.size} wallets placed coordinated positions totalling $${(totalValue / 1000).toFixed(1)}K in the last 30 minutes. Pattern matches prior insider activity detected on this platform.`,
+          explanation: `${uniqueAddresses.size} wallets placed coordinated positions totalling $${(totalValue / 1000).toFixed(0)}K in the last 30 minutes. Whale-level coordination — $100K+ threshold. Pattern matches prior insider activity detected on this platform.`,
           confidence: Math.min(95, 60 + uniqueAddresses.size * 5 + Math.floor(totalValue / 1000)),
           topWallets,
         });

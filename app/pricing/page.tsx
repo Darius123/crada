@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useRouter } from 'next/navigation';
 import { Space_Grotesk, Inter } from 'next/font/google';
+import SolanaCheckoutModal from '@/app/components/SolanaCheckoutModal';
 
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], weight: ['300', '400', '500', '600', '700'] });
 const inter = Inter({ subsets: ['latin'], weight: ['300', '400', '500', '600'] });
@@ -26,8 +27,8 @@ const plans = [
   {
     key: 'pro' as Plan,
     name: 'Pro',
-    monthly: { price: '$9.99', period: '/month', planId: 'pro-monthly' },
-    annual: { price: '$99.90', period: '/year', planId: 'pro-annual', perMonth: '$8.33/mo' },
+    monthly: { price: '$9.99', was: '$14.99', period: '/month', planId: 'pro-monthly' },
+    annual: { price: '$99.90', was: '$119.88', period: '/year', planId: 'pro-annual', perMonth: '$8.33/mo' },
     description: 'For serious traders who want the edge',
     features: ['Full signals feed', '30 AI explanations / month', 'Leaderboard + follow traders', 'In-app notifications', 'Full markets feed', 'Advanced search & filters'],
     excluded: ['Telegram alerts', 'Whale alerts', 'Copy trade'],
@@ -37,8 +38,8 @@ const plans = [
   {
     key: 'max' as Plan,
     name: 'Max',
-    monthly: { price: '$24.99', period: '/month', planId: 'max-monthly' },
-    annual: { price: '$249.90', period: '/year', planId: 'max-annual', perMonth: '$20.83/mo' },
+    monthly: { price: '$24.99', was: '$34.99', period: '/month', planId: 'max-monthly' },
+    annual: { price: '$249.90', was: '$299.88', period: '/year', planId: 'max-annual', perMonth: '$20.83/mo' },
     description: 'For power users who want every edge',
     features: ['Full signals feed', '150 AI explanations / month', 'Leaderboard + follow traders', 'Telegram trade alerts', 'Copy trade button', 'Whale wallet alerts', 'Priority support'],
     excluded: [],
@@ -69,6 +70,17 @@ export default function PricingPage() {
   const [loading, setLoading] = useState<string | null>(null);
   const [emailModal, setEmailModal] = useState<{ plan: Plan } | null>(null);
   const [emailInput, setEmailInput] = useState('');
+  const [solanaModal, setSolanaModal] = useState<{ planId: string } | null>(null);
+
+  const userEmail =
+    (user?.linkedAccounts?.find((a: any) => a.type === 'email') as any)?.address ??
+    user?.email?.address;
+
+  const handlePayWithCrypto = (plan: Plan) => {
+    if (!authenticated) { login(); return; }
+    const planId = billing === 'monthly' ? `${plan}-monthly` : `${plan}-annual`;
+    setSolanaModal({ planId });
+  };
 
   useEffect(() => {
     if (!ready || !authenticated || !user?.id) return;
@@ -257,7 +269,12 @@ export default function PricingPage() {
                 </p>
 
                 {/* Price */}
-                <div className="mb-1">
+                <div className="mb-1 flex items-baseline gap-2">
+                  {'was' in billingInfo && (
+                    <span className="text-lg font-medium line-through" style={{ color: 'rgba(255,255,255,0.25)' }}>
+                      {(billingInfo as { was: string }).was}
+                    </span>
+                  )}
                   <span className="text-4xl font-bold text-white">{billingInfo.price}</span>
                 </div>
                 <p className="text-xs mb-1" style={{ color: 'rgba(255,255,255,0.3)' }}>{billingInfo.period}</p>
@@ -309,6 +326,20 @@ export default function PricingPage() {
                 >
                   {ctaLabel}
                 </button>
+
+                {/* Pay with Solana — crypto-native checkout */}
+                {(isPro || isMax) && !isExactCurrent && !isDowngrade && (
+                  <button
+                    onClick={() => handlePayWithCrypto(plan.key)}
+                    className="-mt-5 mb-8 w-full flex items-center justify-center gap-1.5 text-[11px] font-semibold transition-colors"
+                    style={{ color: 'rgba(196,181,253,0.85)' }}
+                  >
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
+                      <path d="M4 7h13l3-3M4 12h13l3 3M4 17h13l3 3" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                    </svg>
+                    or pay with SOL / USDC
+                  </button>
+                )}
 
                 {/* Features */}
                 <ul className="flex flex-col gap-3 flex-1">
@@ -377,6 +408,20 @@ export default function PricingPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Solana-native checkout */}
+      {solanaModal && user?.id && (
+        <SolanaCheckoutModal
+          planId={solanaModal.planId}
+          userId={user.id}
+          email={userEmail}
+          onClose={() => setSolanaModal(null)}
+          onSuccess={() => {
+            setSolanaModal(null);
+            router.push('/signals');
+          }}
+        />
       )}
     </div>
   );
