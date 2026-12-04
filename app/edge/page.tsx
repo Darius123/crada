@@ -1,23 +1,50 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Space_Grotesk, Inter } from 'next/font/google';
-import { bestEdge, fairValue, type Asset, type EdgeMarket } from '@/lib/edge';
-import type { PerpStats } from '@/lib/phoenix';
 import AppShell from '@/app/components/AppShell';
-
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
-const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'] });
+import { GapStrip, TitleRow, Tabs, Skeleton } from '@/app/components/terminal/ui';
+import { bestEdge, fairValue, hedgeFor, type Asset, type EdgeMarket } from '@/lib/edge';
+import type { PerpStats } from '@/lib/phoenix';
+import { pct, cents, usd, usdK, pts, daysUntil } from '@/lib/format';
 
 type AssetInfo = Record<Asset, { spot: number | null; change24h: number; vol: number | null; perp: PerpStats | null }>;
+type Priced = EdgeMarket & { f: number };
+const KIND = { terminal: 'Price at expiry', 'touch-up': 'Touch ↑', 'touch-down': 'Touch ↓' } as const;
 
-const ASSET_COLORS: Record<Asset, string> = { BTC: '#f7931a', ETH: '#8c8cf7', SOL: '#14f195' };
-const KIND_LABEL = { terminal: 'Price at expiry', 'touch-up': 'Touch ↑', 'touch-down': 'Touch ↓' } as const;
-
-const pct = (p: number) => `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`;
-const usd = (n: number) => '$' + n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 2 : 0 });
-const daysLeft = (t: number) => Math.max(0, Math.round((t - Date.now() / 1000) / 86400));
+/** The crowd's year-end distribution (Kalshi buckets) against Crada's fair distribution. */
+function Distribution({ buckets, spot }: { buckets: Priced[]; spot: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(800);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth)); ro.observe(el); return () => ro.disconnect();
+  }, []);
+  let b = buckets.filter(x => x.lo != null && x.hi != null).sort((x, y) => x.lo! - y.lo!);
+  const mass = (x: Priced) => Math.max(x.mid ?? 0, x.f);
+  while (b.length > 3 && mass(b[0]) < 0.008) b = b.slice(1);
+  while (b.length > 3 && mass(b[b.length - 1]) < 0.008) b = b.slice(0, -1);
+  const H = 300, L = 40, R = 12, T = 22, B = 26;
+  if (!b.length) return <div ref={ref}><p className="muted" style={{ padding: '40px 0' }}>No price-at-expiry ladder for this asset.</p></div>;
+  const lo = b[0].lo!, hi = b[b.length - 1].hi!;
+  const ymaxRaw = Math.max(...b.map(mass)), step = ymaxRaw > 0.3 ? 0.1 : 0.05, ymax = Math.ceil((ymaxRaw + 0.001) / step) * step;
+  const X = (v: number) => L + (v - lo) / (hi - lo) * (W - L - R), Y = (v: number) => T + (1 - v / ymax) * (H - T - B);
+  const raw = (hi - lo) / 7, mag = Math.pow(10, Math.floor(Math.log10(raw))), lstep = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= raw)!;
+  const ticks: number[] = []; for (let v = Math.ceil(lo / lstep) * lstep; v <= hi; v += lstep) ticks.push(v);
+  const yt: number[] = []; for (let v = 0; v <= ymax + 1e-9; v += step) yt.push(v);
+  const path = b.map((x, i) => `${i ? 'L' : 'M'}${X(x.lo!)},${Y(x.f)}L${X(x.hi!)},${Y(x.f)}`).join('');
+  return (
+    <div ref={ref}>
+      <svg className="chart" width={W} height={H} role="img" aria-label="Kalshi year-end price buckets against Crada fair value">
+        {yt.map(v => <g key={v}><line className="grid" x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} /><text x={L - 8} y={Y(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>)}
+        {b.map(x => <rect key={x.ticker} x={X(x.lo!) + 1} y={Y(x.mid ?? 0)} width={Math.max(1, X(x.hi!) - X(x.lo!) - 2)} height={Y(0) - Y(x.mid ?? 0)} fill="#4a4a52" />)}
+        <path d={path} fill="none" stroke="#7c3aed" strokeWidth={2} />
+        {ticks.map(v => <text key={v} x={X(v)} y={H - 6} textAnchor="middle">{v >= 1000 ? `$${v / 1000}K` : `$${v}`}</text>)}
+        {spot > lo && spot < hi && <g><line x1={X(spot)} x2={X(spot)} y1={T - 8} y2={Y(0)} stroke="#f5f5f6" /><text x={X(spot) + 6} y={T - 10} style={{ fill: '#f5f5f6' }}>Spot {usd(spot, spot < 100 ? 2 : 0)}</text></g>}
+      </svg>
+    </div>
+  );
+}
 
 export default function EdgePage() {
   const router = useRouter();
@@ -25,234 +52,113 @@ export default function EdgePage() {
   const [markets, setMarkets] = useState<EdgeMarket[]>([]);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [assetFilter, setAssetFilter] = useState<'ALL' | Asset>('ALL');
-  const [onlyEdge, setOnlyEdge] = useState(true);
-  const [volMult, setVolMult] = useState(1);
+  const [asset, setAsset] = useState<Asset>('BTC');
+  const [only, setOnly] = useState(true);
+  const [mult, setMult] = useState(1);
 
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      fetch('/api/edge')
-        .then(r => r.json())
-        .then(d => {
-          if (!alive) return;
-          if (d.error) { setError(d.error); return; }
-          setAssets(d.assets); setMarkets(d.markets); setUpdatedAt(d.updatedAt); setError(null);
-        })
-        .catch(() => alive && setError('Could not reach the Edge engine.'));
-    load();
-    const id = setInterval(load, 30_000);
-    return () => { alive = false; clearInterval(id); };
-  }, []);
+  const load = () => fetch('/api/edge').then(r => r.json()).then(d => {
+    if (d.error) { setError(d.error); return; }
+    setAssets(d.assets); setMarkets(d.markets); setUpdatedAt(d.updatedAt); setError(null);
+  }).catch(() => setError('Could not reach the Edge engine.'));
+  useEffect(() => { load(); const id = setInterval(load, 30_000); return () => clearInterval(id); }, []);
 
-  // Re-price every market client-side when the user changes the vol assumption.
-  const rows = useMemo(() => {
-    if (!assets) return [];
-    return markets
-      .map(m => {
-        const a = assets[m.asset];
-        if (!a.spot || !a.vol) return m;
-        const fair = fairValue(m, a.spot, a.vol * volMult);
-        return { ...m, fair, ...bestEdge(fair, m.yesAsk, m.noAsk) };
-      })
-      .filter(m => assetFilter === 'ALL' || m.asset === assetFilter)
-      .filter(m => !onlyEdge || m.edge > 0.01)
-      .sort((a, b) => b.edge - a.edge);
-  }, [markets, assets, volMult, assetFilter, onlyEdge]);
+  const priced: Priced[] = useMemo(() => !assets ? [] : markets.map(m => {
+    const a = assets[m.asset];
+    if (!a.spot || !a.vol) return { ...m, f: m.fair };
+    const f = fairValue(m, a.spot, a.vol * mult);
+    return { ...m, f, fair: f, ...bestEdge(f, m.yesAsk, m.noAsk) };
+  }), [markets, assets, mult]);
 
-  const positive = rows.filter(r => r.edge > 0.01).length;
+  const mis = priced.filter(m => m.edge > 0.01);
+  const top = [...mis].sort((x, y) => y.edge - x.edge)[0];
+  const mine = priced.filter(m => m.asset === asset);
+  const rows = mine.filter(m => !only || m.edge > 0.01).sort((x, y) => y.edge - x.edge);
+  const a = assets?.[asset], vol = (a?.vol ?? 0) * mult;
+  const dp = asset === 'BTC' ? 4 : asset === 'ETH' ? 3 : 2;
+  const buckets = mine.filter(m => m.kind === 'terminal');
+  const low = a?.spot ? buckets.filter(x => x.hi != null && x.hi <= a.spot! * 0.9) : [];
+  const crowdLow = low.reduce((s, x) => s + (x.mid ?? 0), 0), fairLow = low.reduce((s, x) => s + x.f, 0);
+  const count = (k: Asset) => priced.filter(m => m.asset === k && m.edge > 0.01).length;
 
   return (
-    <AppShell active="Edge">
-      <div className={`${inter.className} max-w-[1200px]`}>
-        {/* Page header — matches Signals/Leaderboard */}
-        <h1 className={`${spaceGrotesk.className} font-bold text-white uppercase mb-3 text-3xl sm:text-5xl`}
-          style={{ letterSpacing: '-0.03em', lineHeight: 1 }}>
-          Crada Edge
-        </h1>
-        <p className="text-sm max-w-2xl" style={{ color: 'rgba(255,255,255,0.5)' }}>
-          Every BTC, ETH and SOL prediction market, priced from live spot and volatility. Where the order book is wrong,
-          Crada shows the side to take, and the Phoenix perp hedge that turns it into a pure bet on the mispricing.
-        </p>
+    <AppShell active="Edge" crumb={<b>Edge</b>}>
+      <TitleRow
+        title="Edge"
+        finding={top ? <><b>{mis.length} of {priced.length} crypto markets</b> look mispriced at {mult.toFixed(2)}× realised volatility. Widest: <b>{top.asset} {top.label.toLowerCase()}</b> trades at {pct(top.mid ?? top.yesAsk ?? 0)} against a fair {pct(top.f)}.</> : assets ? `No market looks mispriced at ${mult.toFixed(2)}× realised volatility.` : 'Pricing every BTC, ETH and SOL market…'}
+        right={<><span>{updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString()}` : ''} · Data by CoinGecko API · Perps by Phoenix</span><button className="btn" onClick={load}>Refresh</button></>}
+      />
 
-        {/* Asset strip */}
-        <div className="grid grid-cols-3 gap-2 md:gap-4 mt-8">
-          {(['BTC', 'ETH', 'SOL'] as Asset[]).map(a => {
-            const info = assets?.[a];
-            return (
-              <div key={a} className="rounded-xl p-3 md:p-5" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full" style={{ background: ASSET_COLORS[a] }} />
-                  <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: 'rgba(255,255,255,0.5)' }}>{a}</span>
-                </div>
-                <p className={`${spaceGrotesk.className} text-lg md:text-2xl font-bold mt-2 tabular-nums`}>
-                  {info?.spot ? usd(info.spot) : '—'}
-                </p>
-                <p className="text-[11px] mt-1 tabular-nums" style={{ color: 'rgba(255,255,255,0.45)' }}>
-                  <span style={{ color: (info?.change24h ?? 0) >= 0 ? '#4ade80' : '#f87171' }}>
-                    {info ? `${info.change24h >= 0 ? '+' : ''}${info.change24h.toFixed(1)}%` : ''}
-                  </span>
-                  {info?.vol ? <span className="hidden sm:inline"> · vol {(info.vol * volMult * 100).toFixed(0)}%</span> : null}
-                </p>
-                {info?.perp && (
-                  <a href={info.perp.url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}
-                    className="hidden sm:block text-[11px] mt-2 pt-2 tabular-nums hover:text-white transition-colors"
-                    style={{ borderTop: '1px solid rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.45)' }}>
-                    <span style={{ color: '#fb923c' }}>Phoenix perp</span> {usd(info.perp.mark)} · funding{' '}
-                    <span style={{ color: info.perp.fundingAnnualized >= 0 ? '#4ade80' : '#f87171' }}>
-                      {info.perp.fundingAnnualized >= 0 ? '+' : ''}{(info.perp.fundingAnnualized * 100).toFixed(1)}%/yr
-                    </span>
-                  </a>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Controls */}
-        <div className="mt-6 flex flex-col md:flex-row md:items-center gap-4 md:gap-8">
-          <div className="flex gap-1.5">
-            {(['ALL', 'BTC', 'ETH', 'SOL'] as const).map(a => (
-              <button key={a} onClick={() => setAssetFilter(a)}
-                className="px-3.5 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-widest transition-colors"
-                style={assetFilter === a
-                  ? { background: '#7C3AED', color: 'white' }
-                  : { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.5)' }}>
-                {a}
-              </button>
-            ))}
-          </div>
-
-          <label className="flex items-center gap-3 flex-1 max-w-md">
-            <span className="text-[10px] font-bold uppercase tracking-widest whitespace-nowrap" style={{ color: 'rgba(255,255,255,0.5)' }}>
-              Your vol view
-            </span>
-            <input type="range" min={0.5} max={2} step={0.05} value={volMult}
-              onChange={e => setVolMult(parseFloat(e.target.value))}
-              className="flex-1 accent-[#7C3AED]" aria-label="Volatility multiplier" />
-            <span className="text-xs font-mono tabular-nums w-12 text-right">{volMult.toFixed(2)}×</span>
+      <div className="bar-row">
+        <Tabs<Asset> items={[['BTC', 'BTC'], ['ETH', 'ETH'], ['SOL', 'SOL']]} value={asset} onChange={setAsset} counts={{ BTC: count('BTC'), ETH: count('ETH'), SOL: count('SOL') }} />
+        <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', padding: '6px 0' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'var(--muted)' }}>
+            How wild will crypto get?
+            <input type="range" min={0.5} max={2} step={0.05} value={mult} onChange={e => setMult(+e.target.value)} style={{ width: 180 }} aria-label="Volatility, as a multiple of the last 90 days" />
+            <span className="num" style={{ color: 'var(--text)', minWidth: 110 }}>{mult.toFixed(2)}× · {Math.round(vol * 100)}% vol</span>
           </label>
-
-          <label className="flex items-center gap-2 text-[11px] cursor-pointer" style={{ color: 'rgba(255,255,255,0.6)' }}>
-            <input type="checkbox" checked={onlyEdge} onChange={e => setOnlyEdge(e.target.checked)} className="accent-[#7C3AED]" />
-            Only markets with edge
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={only} onChange={e => setOnly(e.target.checked)} style={{ accentColor: '#7c3aed' }} /> Only mispriced
           </label>
-        </div>
-
-        <p className="mt-3 text-[11px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
-          {assets ? `${positive} mispriced market${positive === 1 ? '' : 's'} at ${volMult.toFixed(2)}× realised vol` : 'Pricing markets…'}
-          {volMult === 1 ? ' — drag right if you think crypto is about to get wilder than the last 90 days.' : ''}
-        </p>
-
-        {error && (
-          <div className="mt-6 rounded-xl p-4 text-sm" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', color: '#fca5a5' }}>
-            {error}
-          </div>
-        )}
-
-        {/* Table header (desktop) */}
-        <div className="hidden md:grid gap-x-4 mt-8 px-5 pb-3 text-[10px] font-bold uppercase tracking-widest"
-          style={{ gridTemplateColumns: '5fr 2fr 1.4fr 1.4fr 1.6fr 1.6fr', color: 'rgba(255,255,255,0.35)' }}>
-          <span>Market</span><span>Type</span><span className="text-right">Market</span><span className="text-right">Crada fair</span>
-          <span className="text-right">Edge</span><span />
-        </div>
-
-        {/* Rows */}
-        <div className="space-y-2 mt-4 md:mt-0">
-          {!assets && !error && Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-16 rounded-xl animate-pulse" style={{ background: 'rgba(255,255,255,0.04)' }} />
-          ))}
-
-          {assets && rows.length === 0 && (
-            <div className="rounded-xl p-8 text-center text-sm" style={{ background: 'rgba(255,255,255,0.03)', color: 'rgba(255,255,255,0.5)' }}>
-              No mispriced markets at this vol view. The book agrees with the model.
-            </div>
-          )}
-
-          {rows.map(m => {
-            const marketP = m.side === 'no' ? 1 - (m.noAsk ?? 0) : m.yesAsk ?? 0;
-            const hasEdge = m.edge > 0.01;
-            const sideColor = m.side === 'yes' ? '#4ade80' : '#f87171';
-            const href = `/kalshi/${m.ticker}${m.side ? `?side=${m.side}` : ''}`;
-            return (
-              <div key={m.ticker} onClick={() => router.push(href)}
-                className="grid grid-cols-2 md:grid-cols-[5fr_2fr_1.4fr_1.4fr_1.6fr_1.6fr] gap-y-3 md:gap-x-4 items-center px-4 md:px-5 py-4 rounded-xl cursor-pointer transition-colors"
-                style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}
-                onMouseEnter={e => (e.currentTarget.style.borderColor = 'rgba(124,58,237,0.4)')}
-                onMouseLeave={e => (e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)')}>
-                {/* Market */}
-                <div className="col-span-2 md:col-span-1 flex items-center gap-3 min-w-0">
-                  <span className="text-[10px] font-bold px-2 py-1 rounded-md flex-shrink-0"
-                    style={{ background: `${ASSET_COLORS[m.asset]}1a`, color: ASSET_COLORS[m.asset] }}>{m.asset}</span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{m.label}</p>
-                    <p className="text-[11px] truncate" style={{ color: 'rgba(255,255,255,0.4)' }}>
-                      {m.title} · {daysLeft(m.closeTime)}d left
-                    </p>
-                  </div>
-                </div>
-                {/* Type */}
-                <span className="text-[11px]" style={{ color: 'rgba(255,255,255,0.5)' }}>{KIND_LABEL[m.kind]}</span>
-                {/* Market prob */}
-                <div className="text-right md:text-right">
-                  <span className="md:hidden text-[10px] uppercase tracking-widest mr-2" style={{ color: 'rgba(255,255,255,0.35)' }}>Market</span>
-                  <span className="text-sm font-mono tabular-nums">{pct(marketP)}</span>
-                </div>
-                {/* Fair */}
-                <div>
-                  <span className="md:hidden text-[10px] uppercase tracking-widest mr-2" style={{ color: 'rgba(255,255,255,0.35)' }}>Fair</span>
-                  <span className="text-sm font-mono tabular-nums md:block md:text-right" style={{ color: '#c4b5fd' }}>{pct(m.fair)}</span>
-                </div>
-                {/* Edge */}
-                <div className="text-right">
-                  <span className="text-sm font-mono font-bold tabular-nums" style={{ color: hasEdge ? sideColor : 'rgba(255,255,255,0.3)' }}>
-                    {m.edge >= 0 ? '+' : ''}{(m.edge * 100).toFixed(1)} pts
-                  </span>
-                </div>
-                {/* CTA */}
-                <div className="text-right">
-                  {hasEdge && m.side ? (
-                    <span className="inline-block px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider"
-                      style={{ background: `${sideColor}1f`, color: sideColor, border: `1px solid ${sideColor}55` }}>
-                      Buy {m.side} →
-                    </span>
-                  ) : (
-                    <span className="text-[11px]" style={{ color: 'rgba(255,255,255,0.3)' }}>Fair</span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Method */}
-        <div className="mt-10 grid md:grid-cols-3 gap-4 text-[12px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.45)' }}>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest mb-2 text-white/70">How fair value works</p>
-            Driftless lognormal model. &ldquo;Price at expiry&rdquo; markets use P(S<sub>T</sub> in range); &ldquo;touch&rdquo; markets use the
-            reflection principle for the chance price ever reaches the level before close.
-          </div>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest mb-2 text-white/70">How edge works</p>
-            Edge = fair value minus the price you&apos;d actually pay (the ask), on whichever side is cheaper. Spread is already
-            priced in. Fees are not.
-          </div>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest mb-2 text-white/70">Read this</p>
-            Crypto has fatter tails than a lognormal. A big &ldquo;Buy NO&rdquo; on a crash market can mean the crowd is paying a
-            crash premium, or that the crowd knows something. Models aren&apos;t advice.
-          </div>
-        </div>
-
-        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
-          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">
-            Data by CoinGecko API
-          </a>
-          <span>Order books: Kalshi · Settlement on Solana via DFlow</span>
-          <a href="https://phoenix.trade" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Perps data by Phoenix</a>
-          {updatedAt && <span>Updated {new Date(updatedAt).toLocaleTimeString()}</span>}
         </div>
       </div>
+
+      {error && <p className="card empty" style={{ marginTop: 24 }}>{error} <button className="btn" onClick={load}>Retry</button></p>}
+
+      <div className="row">
+        <section className="card">
+          <div className="card-h"><h2>Where {asset} ends 2026: the crowd against Crada</h2>
+            <span className="meta"><span style={{ display: 'inline-block', width: 10, height: 10, background: '#4a4a52', marginRight: 6, verticalAlign: -1 }} />Kalshi order book &nbsp; <span style={{ display: 'inline-block', width: 10, height: 2, background: '#7c3aed', marginRight: 6, verticalAlign: 3 }} />Crada fair value</span></div>
+          <div className="card-b">
+            {assets && a?.spot ? <Distribution buckets={buckets} spot={a.spot} /> : <Skeleton rows={6} />}
+            {low.length > 0 && <p className="note" style={{ marginTop: 6 }}>Below {usd(Math.round(a!.spot! * 0.9 / 1000) * 1000)}: the crowd puts {pct(crowdLow)} on it, Crada {pct(fairLow)} at your volatility view.</p>}
+          </div>
+        </section>
+        <section className="card">
+          <div className="card-h"><h2>{asset}</h2><span className="meta">What fair value is built from</span></div>
+          <div className="card-b">
+            {a ? <>
+              <dl className="kv">
+                <dt>Price (CoinGecko)</dt><dd className="num">{a.spot ? usd(a.spot, a.spot < 100 ? 2 : 0) : '—'}</dd>
+                <dt>24h</dt><dd className={`num ${a.change24h < 0 ? 'neg' : ''}`}>{a.change24h >= 0 ? '+' : '−'}{Math.abs(a.change24h).toFixed(2)}%</dd>
+                <dt>Realised volatility, 90 days</dt><dd className="num">{a.vol ? (a.vol * 100).toFixed(1) + '%' : '—'}</dd>
+                <dt>Your view</dt><dd className="num ink-accent">{(vol * 100).toFixed(1)}%</dd>
+                <dt>Phoenix {asset}-PERP</dt><dd className="num">{a.perp ? usd(a.perp.mark, a.perp.mark < 100 ? 2 : 0) : '—'}</dd>
+                <dt>Funding, per year</dt><dd className="num">{a.perp ? `${a.perp.fundingAnnualized >= 0 ? '+' : '−'}${Math.abs(a.perp.fundingAnnualized * 100).toFixed(1)}%` : '—'}</dd>
+                <dt>Perp volume, 24h</dt><dd className="num">{a.perp ? usdK(a.perp.dayVolumeUsd) : '—'}</dd>
+              </dl>
+              {a.perp && <p className="note" style={{ marginTop: 12 }}>{a.perp.fundingAnnualized >= 0 ? `Longs pay shorts ${(a.perp.fundingAnnualized * 100).toFixed(1)}% a year, so a short hedge earns funding while you hold it.` : `Shorts pay longs ${Math.abs(a.perp.fundingAnnualized * 100).toFixed(1)}% a year.`}</p>}
+            </> : <Skeleton rows={7} />}
+          </div>
+        </section>
+      </div>
+
+      <h2 className="section-title">{rows.length} {only ? 'mispriced ' : ''}{asset} markets</h2>
+      <section className="card" style={{ marginTop: 12 }}>
+        <table>
+          <thead><tr><th>Market</th><th className="hide-md">Type</th><th className="r">Market</th><th className="hide-sm">Market vs fair</th><th className="r">Fair</th><th className="r">Edge</th><th>Take</th><th className="r hide-md">Hedge per $100</th><th className="r hide-md">Closes</th></tr></thead>
+          <tbody>
+            {!assets && <tr><td colSpan={9}><Skeleton rows={4} /></td></tr>}
+            {assets && rows.length === 0 && <tr><td colSpan={9} className="muted" style={{ height: 56 }}>No {asset} market looks mispriced at this view. Move the slider to test another.</td></tr>}
+            {rows.map(m => {
+              const mk = m.mid ?? m.yesAsk ?? 0, h = m.side && a?.spot ? hedgeFor(m, m.side, 100, a.spot, vol) : null;
+              return (
+                <tr key={m.ticker} className="link" onClick={() => router.push(`/kalshi/${m.ticker}${m.side ? `?side=${m.side}` : ''}`)}>
+                  <td><div className="qcell"><div><span className="q">{m.label}</span><span className="sub">{m.title}</span></div></div></td>
+                  <td className="hide-md muted">{KIND[m.kind]}</td>
+                  <td className="r num">{pct(mk)}</td>
+                  <td className="hide-sm"><GapStrip market={mk} fair={m.f} /></td>
+                  <td className="r num ink-accent">{pct(m.f)}</td>
+                  <td className="r num">{m.edge > 0.01 ? pts(m.edge) : <span className="faint">—</span>}</td>
+                  <td>{m.edge > 0.01 && m.side ? <><span className={`side-${m.side}`}>Buy {m.side.toUpperCase()}</span> <span className="faint num">{cents((m.side === 'yes' ? m.yesAsk : m.noAsk) ?? 0)}</span></> : <span className="faint">Fair</span>}</td>
+                  <td className="r num hide-md">{h && m.edge > 0.01 && h.notional >= 1 ? <>{h.direction === 'short' ? 'Short' : 'Long'} {usd(h.notional)} <span className="faint">{h.units.toFixed(dp)} {asset}</span></> : <span className="faint">—</span>}</td>
+                  <td className="r num hide-md faint">{daysUntil(m.closeTime)}d</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+      <p className="note" style={{ marginTop: 16 }}>Fair value: a standard option-pricing model on the live price and 90 days of realised volatility. Crypto has fatter tails than the model assumes. A model, not advice.</p>
     </AppShell>
   );
 }
