@@ -5,7 +5,7 @@ import { GATE_COOKIE, verifyGate } from '@/lib/gate';
  * Private beta: without a valid gate cookie, only the landing page and what it needs are reachable.
  * Pages redirect to "/", API calls get 401.
  */
-const PUBLIC_API = ['/api/landing', '/api/access/session', '/api/webhook/'];
+const PUBLIC_API = ['/api/landing', '/api/access/session', '/api/webhook/', '/api/pmamm/keeper'];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

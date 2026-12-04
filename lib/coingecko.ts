@@ -55,3 +55,9 @@ export async function getHistory(id: string, days = 90): Promise<{ t: number; p:
   const data = await cg<{ prices: [number, number][] }>(`/coins/${id}/market_chart?vs_currency=usd&days=${days}&interval=daily`, 3600);
   return data.prices.map(([t, p]) => ({ t: Math.floor(t / 1000), p }));
 }
+
+/** Prices between two unix times (seconds). CoinGecko returns ~5-minute points under a day, hourly up to 90 days. */
+export async function getRange(id: string, from: number, to: number): Promise<{ t: number; p: number }[]> {
+  const data = await cg<{ prices: [number, number][] }>(`/coins/${id}/market_chart/range?vs_currency=usd&from=${Math.floor(from)}&to=${Math.ceil(to)}`, 60);
+  return data.prices.map(([t, p]) => ({ t: Math.floor(t / 1000), p }));
+}
