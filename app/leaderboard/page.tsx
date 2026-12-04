@@ -80,7 +80,7 @@ export default function LeaderboardPage() {
                         <span className="num faint" style={{ width: 28 }}>{x.rank}</span>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         {x.profileImage ? <img src={x.profileImage} alt="" style={{ borderRadius: '50%' }} /> : <span className="ph" style={{ borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 12, color: 'var(--muted)' }}>{(x.userName || '?').replace(/^0x/, '').slice(0, 1).toUpperCase()}</span>}
-                        <span className="q">{short(x.userName || x.proxyWallet)}</span>
+                        <span className="q" style={{ maxWidth: 'min(360px, 34vw)' }}>{short(x.userName || x.proxyWallet)}</span>
                       </div></td>
                       <td className={`r num ${x.pnl >= 0 ? 'pos' : 'neg'}`}>{x.pnl >= 0 ? '+' : '−'}{usd(Math.abs(x.pnl))}</td>
                       <td className="r num hide-sm">{x.vol > 0 ? usd(x.vol) : <span className="faint">—</span>}</td>

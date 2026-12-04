@@ -13,9 +13,11 @@ const PM_KEY = 'crada_pm_wallet';
 const rpc = (body: object) => fetch('/api/solana', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
 
 export default function PortfolioPage() {
-  const { authenticated, login } = usePrivy();
+  const { authenticated, login, user } = usePrivy();
   const { wallets } = useWallets();
-  const address = wallets[0]?.address ?? null;
+  // the Solana wallet linked to this Crada account (same as the top bar), else a connected one
+  const linked = user?.linkedAccounts?.find(a => a.type === 'wallet' && 'chainType' in a && a.chainType === 'solana') as { address?: string } | undefined;
+  const address = linked?.address ?? wallets[0]?.address ?? null;
   const [sol, setSol] = useState<number | null>(null);
   const [usdc, setUsdc] = useState<number | null>(null);
   const [solPrice, setSolPrice] = useState<number | null>(null);

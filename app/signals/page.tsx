@@ -47,7 +47,7 @@ export default function SignalsPage() {
         finding={signals ? (lead ? <><b>{lead.title}</b> moved the most on real volume ({lead.detail.replace(/^Up|^Down/, x => x.toLowerCase())}).{biggest ? <> The largest trade was <b>{usd(biggest.size)}</b> on {biggest.title}.</> : null}</> : 'Quiet right now. Nothing has moved enough to flag.') : 'Scanning every market…'}
         right={<><span>{updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString()}` : ''}</span><button className="btn" onClick={load}>Refresh</button></>}
       />
-      <Tabs<'all' | SignalKind> items={[['all', 'All'], ['move', 'Big moves'], ['whale', 'Large trades'], ['gap', 'Venue gaps'], ['edge', 'Edges']]} value={tab} onChange={setTab} counts={counts} />
+      <Tabs<'all' | SignalKind> items={[['all', 'All'], ['move', 'Big moves'], ['whale', 'Large trades'], ['gap', 'Venue gaps'], ['edge', 'Edges']]} value={tab} onChange={setTab} counts={signals ? counts : undefined} />
 
       <div className="row">
         <section className="card">
@@ -55,13 +55,14 @@ export default function SignalsPage() {
           {error && <p className="empty">Couldn&apos;t load signals. <button className="btn" onClick={load}>Retry</button></p>}
           {!signals && !error ? <Skeleton rows={8} /> : (
             <table style={{ marginTop: 8 }}>
-              <thead><tr><th>Signal</th><th>Market</th><th className="r">Size</th><th className="r hide-sm">When</th></tr></thead>
+              <thead><tr><th className="hide-sm">Signal</th><th>Market</th><th className="r">Size</th><th className="r hide-sm">When</th></tr></thead>
               <tbody>
                 {list.length === 0 && <tr><td colSpan={4} className="muted" style={{ height: 56 }}>Nothing in this group right now.</td></tr>}
                 {list.map(s => (
                   <tr key={s.id} className="link" onClick={() => router.push(s.href)}>
-                    <td><Kind k={s.kind} /></td>
+                    <td className="hide-sm"><Kind k={s.kind} /></td>
                     <td style={{ whiteSpace: 'normal' }}>
+                      <span className="show-sm" style={{ fontSize: 12, marginBottom: 2 }}><Kind k={s.kind} /></span>
                       <span style={{ display: 'block', fontWeight: 500, maxWidth: 460 }}>{s.title}</span>
                       <span className="note">{s.detail}{s.thin && <span style={{ marginLeft: 6, fontSize: 11, color: '#e9b949', border: '1px solid #5a4a1c', borderRadius: 4, padding: '0 5px' }}>thin</span>}</span>
                     </td>

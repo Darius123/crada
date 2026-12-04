@@ -100,7 +100,7 @@ export default function PolymarketPage() {
       </div>
 
       <section className="card kpis" style={{ marginTop: 20, ['--n' as string]: em ? 5 : 4 }} aria-label="Prices">
-        <div><div className="l">{multi ? `Chance: ${book?.outcome ?? 'leader'}` : 'Chance'}</div><div className="v">{mid != null ? pct(mid, 1) : '—'}</div><div className="d">{bestBid != null ? `${cents(bestBid)} bid · ${cents(bestAsk ?? 0)} ask` : 'Polymarket'}</div></div>
+        <div><div className="l">{multi ? `Chance: ${book?.outcome ?? 'leader'}` : 'Chance'}</div><div className="v">{mid != null ? pct(mid, 1) : '—'}</div><div className="d">{bestBid != null || bestAsk != null ? `${bestBid != null ? cents(bestBid) : '—'} bid · ${bestAsk != null ? cents(bestAsk) : '—'} ask` : 'Polymarket'}</div></div>
         {em && <div><div className="l">Crada fair</div><div className="v ink-accent">{fair != null ? pct(fair, 1) : '—'}</div><div className="d">at {A?.vol ? (A.vol * 100).toFixed(1) : '—'}% realised vol</div></div>}
         <div><div className="l">Total traded</div><div className="v">{m ? usdK(m.volume) : '—'}</div><div className="d">all time</div></div>
         <div><div className="l">Liquidity</div><div className="v">{m && m.liquidity ? usdK(m.liquidity) : '—'}</div><div className="d">in the book</div></div>

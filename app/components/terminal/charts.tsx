@@ -54,11 +54,11 @@ export function PriceChart({ series, under, underLabel, fair, marks = [], height
         <polyline fill="none" stroke="#7c3aed" strokeWidth={2} points={series.map(s => `${X(s.t).toFixed(1)},${Y1(s.p).toFixed(1)}`).join(' ')} />
         {u.length > 1 && <polyline fill="none" stroke="#8d8f95" strokeWidth={1.5} points={u.map(s => `${clampX(s.t).toFixed(1)},${Y2(s.p).toFixed(1)}`).join(' ')} />}
         {series.map((s, i) => (i % xstep === 0 && i < series.length - xstep / 2) ? <text key={s.t} x={X(s.t)} y={H - 6} textAnchor="middle">{shortDate(s.t - 6 * 3600)}</text> : null)}
-        {marks.map((m, i) => (
+        {marks.filter((m, i) => i === 0 || X(m.t) - X(marks[i - 1].t) >= 22).map(m => (
           <g key={m.t}>
             <line x1={X(m.t)} x2={X(m.t)} y1={T - 4} y2={T + h1 + (under ? gap + h2 : 0)} stroke="#3a3a41" />
             <circle cx={X(m.t)} cy={T - 14} r={9} fill="#000" stroke="#b9a0ff" />
-            <text x={X(m.t)} y={T - 10} textAnchor="middle" style={{ fill: '#b9a0ff', fontWeight: 500 }}>{i + 1}</text>
+            <text x={X(m.t)} y={T - 10} textAnchor="middle" style={{ fill: '#b9a0ff', fontWeight: 500 }}>{marks.indexOf(m) + 1}</text>
           </g>
         ))}
       </svg>
