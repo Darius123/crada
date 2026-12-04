@@ -17,8 +17,9 @@ type AssetInfo = Record<Asset, { spot: number | null; vol: number | null }>;
 const pct = (p: number) => (p * 100).toFixed(p < 0.1 ? 1 : 0) + '%';
 const usdK = (n: number) => n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${(n / 1e3).toFixed(1)}K`;
 
-const PARTNERS: [string, string?, boolean?, boolean?][] = [
-  ['Polymarket', '/logos/polymarket.png', true], ['Kalshi', '/logos/kalshi.svg'], ['CoinGecko'], ['Phoenix'], ['World'],
+// [name, logo, invert to white, show name beside icon, logo height px (default 20)]
+const PARTNERS: [string, string?, boolean?, boolean?, number?][] = [
+  ['Polymarket', '/logos/polymarket.png', true], ['Kalshi', '/logos/kalshi.svg'], ['CoinGecko', '/logos/coingecko.svg', false, false, 24], ['Phoenix', '/logos/phoenix.svg'], ['World', '/logos/world.png', false, false, 34],
   ['Jupiter', '/logos/jupiter.svg'], ['MoonPay', '/logos/moonpay.svg'], ['Privy', '/logos/privy.svg', true], ['Phantom', '/logos/phantom.svg', true],
   ['Solflare', '/logos/solflare.svg', true], ['DFlow', '/logos/dflow.svg', false, true], ['SNS', '/logos/sns.svg', false, true],
   ['AllDomains', '/logos/alldomains.svg'], ['Solana', '/logos/solana.svg'],
@@ -107,9 +108,9 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
   ];
 
   const P = PLANS[plan];
-  const partners = PARTNERS.map(([n, src, inv, withName], i) => (
+  const partners = PARTNERS.map(([n, src, inv, withName, h], i) => (
     // eslint-disable-next-line @next/next/no-img-element
-    <span key={i}>{src ? <img src={src} alt={n} className={inv ? 'inv' : ''} /> : null}{!src || withName ? n : null}</span>
+    <span key={i}>{src ? <img src={src} alt={n} className={inv ? 'inv' : ''} style={h ? { height: h } : undefined} /> : null}{!src || withName ? n : null}</span>
   ));
 
   return (
