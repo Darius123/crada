@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { getMarket } from '@/lib/kalshi';
 
 interface Props {
   children: React.ReactNode;
@@ -9,22 +10,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
 
   try {
-    const res = await fetch(`https://api.kalshi.com/trade-api/v2/markets/${id}`, {
-      next: { revalidate: 300 },
-    });
-    if (!res.ok) throw new Error();
-    const data = await res.json();
-    const market = data.market;
+    const market = await getMarket(id);
+    if (!market) throw new Error();
 
-    const title = market.title ?? 'Crada Market';
-    const prob = market.yes_bid ? Math.round(market.yes_bid * 100) : 50;
-    const description = `${prob}% YES — View this prediction market on Crada.`;
+    const title = market.subtitle ? `${market.question} ${market.subtitle}` : market.question;
+    const yes = market.yesBid != null && market.yesAsk != null ? (market.yesBid + market.yesAsk) / 2 : market.yesAsk ?? 0.5;
+    const prob = Math.round(yes * 100);
+    const description = `${prob}% chance — see what moved it on Crada.`;
     const url = `https://crada.fun/kalshi/${id}`;
-    const marketImage = market.mutually_exclusive_collection_id
-      ? `https://kalshi.com/cdn/images/collections/${market.mutually_exclusive_collection_id}.webp`
-      : '';
+    const marketImage = market.image;
 
-    const ogImage = `https://crada.fun/api/og/market?question=${encodeURIComponent(title)}&probability=${prob}&volume=${market.volume ?? 0}&image=${encodeURIComponent(marketImage)}&source=kalshi`;
+    const ogImage = `https://crada.fun/api/og/market?question=${encodeURIComponent(title)}&probability=${prob}&volume=${market.volume}&image=${encodeURIComponent(marketImage)}&source=kalshi`;
 
     return {
       title,
@@ -42,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title,
         description,
         images: [ogImage],
-        site: '@crada_fun',
+        site: '@cradahq',
       },
     };
   } catch {

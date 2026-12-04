@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getMarket } from '@/lib/kalshi';
 
 const STOP_WORDS = new Set([
   'will', 'the', 'a', 'an', 'in', 'on', 'at', 'to', 'for', 'of', 'and', 'or',
@@ -62,7 +63,6 @@ function parseRSS(xml: string): { title: string; link: string; source: string; p
   return items;
 }
 
-const DFLOW_BASE = 'https://prediction-markets-api-proxy.dflow.workers.dev/api/v1';
 
 export async function GET(
   _req: Request,
@@ -71,13 +71,9 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const marketRes = await fetch(`${DFLOW_BASE}/market/${id}`, {
-      headers: { Origin: 'https://dflow.net', Referer: 'https://dflow.net/' },
-      next: { revalidate: 60 },
-    });
-    if (!marketRes.ok) return NextResponse.json({ news: [] });
-    const m = await marketRes.json();
-    const question: string = m.title || '';
+    const m = await getMarket(id);
+    if (!m) return NextResponse.json({ news: [] });
+    const question: string = m.subtitle ? `${m.question} ${m.subtitle}` : m.question;
 
     if (!question) return NextResponse.json({ news: [] });
 

@@ -10,7 +10,7 @@ import type { Signal } from '@/lib/signals';
 import { pct, usdK } from '@/lib/format';
 
 interface PolyM { id: string; question: string; probability: number; outcomes?: { name: string; probability: number }[]; volume24h: number; category: string; endDate: string; image?: string }
-interface KalM { id: string; question: string; category: string; yesPct: number | null; volume24h: number; closeTime: number; image?: string }
+interface KalM { id: string; question: string; event?: string; category: string; yesPct: number | null; volume24h: number; closeTime: number; image?: string }
 interface Row { id: string; q: string; sub?: string; p: number; v24: number; cat: string; end: number; img?: string; venue: 'Polymarket' | 'Kalshi'; href: string; fair?: number }
 type AssetInfo = Record<Asset, { spot: number | null; vol: number | null; change24h: number }>;
 
@@ -49,7 +49,7 @@ export default function MarketsScreen() {
       const lead = m.outcomes && m.outcomes.length > 2 ? [...m.outcomes].sort((a, b) => b.probability - a.probability)[0] : null;
       return { id: m.id, q: m.question, sub: lead ? `Leading: ${lead.name}` : undefined, p: lead ? lead.probability : m.probability, v24: m.volume24h, cat: m.category, end: Date.parse(m.endDate) / 1000, img: m.image, venue: 'Polymarket', href: `/market/${m.id}`, fair: polyFair(m.question) };
     });
-    const k: Row[] = (kal ?? []).filter(m => m.yesPct != null).map(m => ({ id: m.id, q: m.question, p: (m.yesPct ?? 0) / 100, v24: m.volume24h, cat: m.category, end: m.closeTime, img: m.image, venue: 'Kalshi', href: `/kalshi/${m.id}`, fair: fairByTicker.get(m.id) }));
+    const k: Row[] = (kal ?? []).filter(m => m.yesPct != null).map(m => ({ id: m.id, q: m.question, sub: m.event || undefined, p: (m.yesPct ?? 0) / 100, v24: m.volume24h, cat: m.category, end: m.closeTime, img: m.image, venue: 'Kalshi', href: `/kalshi/${m.id}`, fair: fairByTicker.get(m.id) }));
     return [...p, ...k].sort((a, b) => b.v24 - a.v24);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [poly, kal, fairByTicker, edge]);

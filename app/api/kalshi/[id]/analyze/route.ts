@@ -1,9 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
+import { getMarket } from '@/lib/kalshi';
 
-const DFLOW_BASE = 'https://prediction-markets-api-proxy.dflow.workers.dev/api/v1';
-const HEADERS = { Origin: 'https://dflow.net', Referer: 'https://dflow.net/' };
 
 export async function GET(
   _req: Request,
@@ -16,17 +15,12 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const marketRes = await fetch(`${DFLOW_BASE}/market/${id}`, {
-      headers: HEADERS,
-      next: { revalidate: 300 },
-    });
-    if (!marketRes.ok) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-    const m = await marketRes.json();
-
-    const yesAsk = m.yesAsk ? parseFloat(m.yesAsk) : 0.5;
-    const yesPct = Math.round(yesAsk * 100);
-    const volume = m.volume ?? 0;
-    const volume24h = m.volume24hFp ? parseFloat(m.volume24hFp) : 0;
+    const k = await getMarket(id);
+    if (!k) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    const m = { title: k.subtitle ? `${k.question} ${k.subtitle}` : k.question, closeTime: k.closeTime };
+    const yesPct = Math.round((k.yesAsk ?? 0.5) * 100);
+    const volume = k.volume;
+    const volume24h = k.volume24h;
 
     const client = new Anthropic();
     const message = await client.messages.create({
