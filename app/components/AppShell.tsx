@@ -69,7 +69,6 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
           <kbd>↵</kbd>
         </form>
         <div className="right">
-          <span className="live">Live</span>
           {authenticated ? (
             <div style={{ position: 'relative' }}>
               <button className="wallet" onClick={() => setMenu(m => !m)} aria-expanded={menu}><i /><span className="num">{who}</span></button>
