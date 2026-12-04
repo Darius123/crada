@@ -22,7 +22,7 @@ const ICONS: Record<NavKey, string> = {
 
 /** Single source of truth for app navigation. */
 export const NAV: { label: NavKey; path: string }[] = [
-  { label: 'Markets', path: '/' },
+  { label: 'Markets', path: '/markets' },
   { label: 'Signals', path: '/signals' },
   { label: 'Edge', path: '/edge' },
   { label: 'Leaderboard', path: '/leaderboard' },
@@ -42,7 +42,7 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
   return (
     <div className={`terminal ${ui.variable} ${num.variable}`}>
       <nav className="rail" aria-label="Crada">
-        <Link className="mark" href="/" aria-label="Crada home">
+        <Link className="mark" href="/markets" aria-label="Crada home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/crada-icon.png" alt="Crada" width={30} height={30} />
         </Link>
@@ -63,7 +63,7 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
 
       <header className="top">
         <div className="crumb">{crumb}</div>
-        <form className="search" role="search" onSubmit={e => { e.preventDefault(); if (q.trim()) router.push(`/?q=${encodeURIComponent(q.trim())}`); }}>
+        <form className="search" role="search" onSubmit={e => { e.preventDefault(); if (q.trim()) router.push(`/markets?q=${encodeURIComponent(q.trim())}`); }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg>
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search markets" aria-label="Search markets" />
           <kbd>↵</kbd>

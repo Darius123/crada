@@ -93,9 +93,9 @@ export default function KalshiMarketPage() {
   };
 
   const mkLink = (href: string, label: string) => <a className="btn primary wide" href={href} target="_blank" rel="noreferrer">{label}</a>;
-  const crumb = <><Link href="/">Markets</Link> <span className="faint">/</span> <b>{em ? `${em.asset} ${em.label.toLowerCase()}` : (m?.question ?? id)}</b></>;
+  const crumb = <><Link href="/markets">Markets</Link> <span className="faint">/</span> <b>{em ? `${em.asset} ${em.label.toLowerCase()}` : (m?.question ?? id)}</b></>;
 
-  if (err) return <AppShell active="Markets" crumb={crumb}><p className="card empty">{err} <Link className="btn" href="/">Back to markets</Link></p></AppShell>;
+  if (err) return <AppShell active="Markets" crumb={crumb}><p className="card empty">{err} <Link className="btn" href="/markets">Back to markets</Link></p></AppShell>;
 
   return (
     <AppShell active="Markets" crumb={crumb}>
