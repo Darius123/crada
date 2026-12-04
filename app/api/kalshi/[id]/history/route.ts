@@ -1,75 +1,57 @@
 import { NextResponse } from 'next/server';
 
-const DFLOW_BASE = 'https://prediction-markets-api-proxy.dflow.workers.dev/api/v1';
-const HEADERS = { Origin: 'https://dflow.net', Referer: 'https://dflow.net/' };
+// Real price history from Kalshi's public market-data API (no key).
+// Candlesticks need the series ticker, which we read from the market's event.
+const KALSHI = 'https://api.elections.kalshi.com/trade-api/v2';
 
-// Seeded LCG so the same market always produces the same chart shape
-function makeLcg(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = Math.imul(s, 1664525) + 1013904223;
-    return (s >>> 0) / 0xffffffff;
-  };
+interface Candle {
+  end_period_ts: number;
+  price?: { close_dollars?: string | null; mean_dollars?: string | null };
+  yes_bid?: { close_dollars?: string | null };
+  yes_ask?: { close_dollars?: string | null };
+  volume_fp?: string;
 }
 
-function strHash(str: string) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-// Brownian bridge: starts at 0.5, ends at endPrice, with realistic variance
-function brownianBridge(
-  id: string,
-  openTime: number,
-  nowTime: number,
-  endPrice: number,
-  points = 120
-): { t: number; p: number }[] {
-  const rand = makeLcg(strHash(id));
-  const history: { t: number; p: number }[] = [];
-
-  for (let i = 0; i <= points; i++) {
-    const s = i / points;
-    const t = Math.round(openTime + (nowTime - openTime) * s);
-    // Bridge formula: trend from 0.5 → endPrice + noise that's 0 at both ends
-    const trend = 0.5 + (endPrice - 0.5) * s;
-    const noiseAmp = 0.18 * Math.sqrt(Math.max(s * (1 - s), 0));
-    const noise = (rand() - 0.5) * 2 * noiseAmp;
-    const p = Math.max(0.01, Math.min(0.99, trend + noise));
-    history.push({ t, p });
-  }
-
-  return history;
-}
-
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
+async function kalshi<T>(path: string, revalidate: number): Promise<T | null> {
   try {
-    const res = await fetch(`${DFLOW_BASE}/market/${id}`, {
-      headers: HEADERS,
-      next: { revalidate: 300 },
-    });
-    if (!res.ok) return NextResponse.json({ history: [], estimated: true });
-    const m = await res.json();
-
-    const currentPrice = m.yesAsk ? parseFloat(m.yesAsk) : 0.5;
-    const openTime: number = m.openTime ?? Math.floor(Date.now() / 1000) - 86400 * 30;
-    const nowTime = Math.floor(Date.now() / 1000);
-
-    const history = brownianBridge(id, openTime, nowTime, currentPrice);
-
-    return NextResponse.json(
-      { history, estimated: true },
-      { headers: { 'Cache-Control': 'public, max-age=3600' } }
-    );
+    const res = await fetch(`${KALSHI}${path}`, { headers: { Accept: 'application/json' }, next: { revalidate } });
+    return res.ok ? ((await res.json()) as T) : null;
   } catch {
-    return NextResponse.json({ history: [], estimated: true });
+    return null;
   }
+}
+
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+
+  const mk = await kalshi<{ market: { event_ticker: string; open_time: string } }>(`/markets/${encodeURIComponent(id)}`, 300);
+  if (!mk) return NextResponse.json({ history: [], estimated: false, error: 'Market not found' }, { status: 404 });
+
+  const ev = await kalshi<{ event: { series_ticker: string } }>(`/events/${encodeURIComponent(mk.market.event_ticker)}`, 3600);
+  const series = ev?.event.series_ticker ?? id.split('-')[0];
+
+  const now = Math.floor(Date.now() / 1000);
+  const opened = Math.floor(Date.parse(mk.market.open_time) / 1000) || now - 90 * 86400;
+  const start = Math.max(opened, now - 90 * 86400);
+  // Daily candles for long histories, hourly for markets younger than a week.
+  const interval = now - start > 7 * 86400 ? 1440 : 60;
+
+  const data = await kalshi<{ candlesticks: Candle[] }>(
+    `/series/${encodeURIComponent(series)}/markets/${encodeURIComponent(id)}/candlesticks?start_ts=${start}&end_ts=${now}&period_interval=${interval}`,
+    interval === 1440 ? 900 : 300,
+  );
+  if (!data) return NextResponse.json({ history: [], estimated: false, error: 'History unavailable' }, { status: 502 });
+
+  const history = data.candlesticks
+    .map(c => {
+      // Last traded close; fall back to the bid/ask midpoint on days with no trades.
+      const close = c.price?.close_dollars ? parseFloat(c.price.close_dollars) : null;
+      const bid = c.yes_bid?.close_dollars ? parseFloat(c.yes_bid.close_dollars) : null;
+      const ask = c.yes_ask?.close_dollars ? parseFloat(c.yes_ask.close_dollars) : null;
+      const p = close ?? (bid != null && ask != null ? (bid + ask) / 2 : null);
+      return p == null ? null : { t: c.end_period_ts, p, v: c.volume_fp ? parseFloat(c.volume_fp) : 0 };
+    })
+    .filter((x): x is { t: number; p: number; v: number } => x !== null);
+
+  return NextResponse.json({ history, interval, estimated: false, source: 'Kalshi' });
 }
