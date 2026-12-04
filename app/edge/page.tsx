@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Space_Grotesk, Inter } from 'next/font/google';
 import { bestEdge, fairValue, type Asset, type EdgeMarket } from '@/lib/edge';
 import type { PerpStats } from '@/lib/phoenix';
+import AppShell from '@/app/components/AppShell';
 
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
 const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'] });
@@ -62,26 +63,14 @@ export default function EdgePage() {
   const positive = rows.filter(r => r.edge > 0.01).length;
 
   return (
-    <div className={`${inter.className} min-h-screen bg-black text-white`}>
-      {/* Header */}
-      <header className="fixed top-0 inset-x-0 z-40 flex items-center justify-between px-4 md:px-12 h-16"
-        style={{ background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(20px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        <button onClick={() => router.push('/')} className={`${spaceGrotesk.className} text-lg font-bold tracking-tight`}>
-          CRADA<span style={{ color: '#7C3AED' }}>.</span>
-        </button>
-        <span className="text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full"
-          style={{ background: 'rgba(124,58,237,0.12)', color: '#a78bfa', border: '1px solid rgba(124,58,237,0.3)' }}>
-          Edge · Live
-        </span>
-      </header>
-
-      <main className="pt-24 pb-24 px-4 md:px-12 max-w-[1200px] mx-auto">
-        {/* Hero */}
-        <p className="text-[10px] font-bold uppercase tracking-[0.25em] mb-3" style={{ color: '#7C3AED' }}>Crada Edge</p>
-        <h1 className={`${spaceGrotesk.className} text-3xl md:text-5xl font-bold tracking-tight max-w-3xl`}>
-          The market has a price. <span style={{ color: 'rgba(255,255,255,0.4)' }}>We have a fair value.</span>
+    <AppShell active="Edge">
+      <div className={`${inter.className} max-w-[1200px]`}>
+        {/* Page header — matches Signals/Leaderboard */}
+        <h1 className={`${spaceGrotesk.className} font-bold text-white uppercase mb-3 text-3xl sm:text-5xl`}
+          style={{ letterSpacing: '-0.03em', lineHeight: 1 }}>
+          Crada Edge
         </h1>
-        <p className="mt-4 text-sm md:text-base max-w-2xl" style={{ color: 'rgba(255,255,255,0.55)' }}>
+        <p className="text-sm max-w-2xl" style={{ color: 'rgba(255,255,255,0.5)' }}>
           Every BTC, ETH and SOL prediction market, priced from live spot and volatility. Where the order book is wrong,
           Crada shows the side to take, and the Phoenix perp hedge that turns it into a pure bet on the mispricing.
         </p>
@@ -263,7 +252,7 @@ export default function EdgePage() {
           <a href="https://phoenix.trade" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Perps data by Phoenix</a>
           {updatedAt && <span>Updated {new Date(updatedAt).toLocaleTimeString()}</span>}
         </div>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

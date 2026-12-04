@@ -1,17 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getActivity, getPositions } from '@/lib/polymarket-data';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ address: string }> }) {
   const { address } = await params;
 
   try {
-    const [activityRes, positionsRes] = await Promise.all([
-      fetch(`https://data-api.polymarket.com/activity?user=${address}&limit=50`, { next: { revalidate: 60 } }),
-      fetch(`https://data-api.polymarket.com/positions?user=${address}&limit=50`, { next: { revalidate: 60 } }),
-    ]);
-
     const [activity, positions] = await Promise.all([
-      activityRes.ok ? activityRes.json() : [],
-      positionsRes.ok ? positionsRes.json() : [],
+      getActivity(address, 50).catch(() => []),
+      getPositions(address, 50).catch(() => []),
     ]);
 
     return NextResponse.json({ activity, positions });
