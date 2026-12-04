@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePrivy } from '@privy-io/react-auth';
@@ -32,9 +32,19 @@ export const NAV: { label: NavKey; path: string }[] = [
 /** Terminal shell: icon rail, top bar (breadcrumb, search, live, wallet), canvas. */
 export default function AppShell({ active, crumb, children }: { active: NavKey | null; crumb: ReactNode; children: ReactNode }) {
   const router = useRouter();
-  const { login, logout, authenticated, user } = usePrivy();
+  const { login, logout, authenticated, ready, user } = usePrivy();
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState(false);
+
+  // The terminal is members-only: signed-out visitors go back to the landing page.
+  useEffect(() => { if (ready && !authenticated) router.replace('/'); }, [ready, authenticated, router]);
+  if (!ready || !authenticated) {
+    return (
+      <div className={`terminal ${ui.variable} ${num.variable}`} style={{ display: 'grid', placeItems: 'center' }}>
+        <div style={{ width: 24, height: 24, borderRadius: '50%', border: '2px solid #7c3aed', borderTopColor: 'transparent' }} className="animate-spin" aria-label="Loading" />
+      </div>
+    );
+  }
 
   const sol = user?.linkedAccounts?.find(a => a.type === 'wallet' && 'chainType' in a && a.chainType === 'solana') as { address?: string } | undefined;
   const who = sol?.address ? `${sol.address.slice(0, 4)}…${sol.address.slice(-4)}` : user?.email?.address ?? 'Connected';

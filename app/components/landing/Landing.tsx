@@ -119,7 +119,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <Link href="/"><img src="/crada-logo.png" alt="Crada" width={1600} height={800} /></Link>
           <ul>
-            <li><Link href="/signals">Signals</Link></li><li><Link href="/edge">Edge</Link></li><li><Link href="/leaderboard">Leaderboard</Link></li><li><a href="#pricing">Pricing</a></li>
+            <li><a href="#features">Features</a></li><li><a href="#edge">Edge</a></li><li><a href="#pricing">Pricing</a></li><li><button onClick={onEnter} style={{ background: 'none', border: 0, color: 'var(--soft)', cursor: 'pointer' }}>Sign in</button></li>
             <li><button className="btn" onClick={onEnter}>Open the terminal</button></li>
           </ul>
         </nav>
@@ -129,7 +129,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
         <div className="hero wrap">
           <h1>Prediction markets, made easy.</h1>
           <p className="lede">Crada is a Bloomberg-style terminal for prediction markets. See the odds on Polymarket and Kalshi side by side, what moved them, and who is trading, all in one place.</p>
-          <div className="acts"><button className="btn" onClick={onEnter}>Open the terminal</button><Link className="btn ghost" href="/signals">See live signals</Link></div>
+          <div className="acts"><button className="btn" onClick={onEnter}>Open the terminal</button><a className="btn ghost" href="#features">See what&apos;s inside</a></div>
           <div className="stage" aria-label="The Crada terminal, live">
             <div className="stage-inner">
               <div className="frag" data-ui>
@@ -147,7 +147,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
           <div className="ticker">{partners}<span aria-hidden="true" style={{ display: 'contents' }}>{partners}</span></div>
         </div>
 
-        <section className="wrap" aria-labelledby="fH">
+        <section className="wrap" id="features" aria-labelledby="fH">
           <h2 className="sec-h" id="fH">Everything you need to trade prediction markets</h2>
           <p className="sec-p">A prediction market lets you buy a share in an outcome, like &ldquo;Will Bitcoin fall below $45,000?&rdquo;. The price is the crowd&apos;s guess of the chance it happens. Crada shows you all of them, and why they move.</p>
           <div className="feat">
@@ -176,7 +176,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
           </div>
         </section>
 
-        <div className={`show ${mult > 1.25 ? 'wild' : ''}`} aria-labelledby="showH">
+        <div id="edge" className={`show ${mult > 1.25 ? 'wild' : ''}`} aria-labelledby="showH">
           <div className="copy">
             <h2 className="sec-h" id="showH" style={{ fontSize: 'clamp(28px,2.6vw,40px)' }}>Try Crada Edge</h2>
             <p>For Bitcoin, Ether and Solana markets, Crada works out what the price should be. Drag the slider to say how wild you think crypto will get, and watch the answers change.</p>
@@ -196,7 +196,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
             <div className="price">{P.p}<span className="per">{P.per}</span></div>
             {P.was && <p className="was">{P.was}</p>}
             <p className="inc">{P.inc}</p>
-            <Link className="btn" href={P.n === 'Enterprise' ? 'mailto:hello@crada.fun' : '/pricing'}>{P.cta}</Link>
+            {P.n === 'Enterprise' ? <a className="btn" href="mailto:hello@crada.fun">{P.cta}</a> : <button className="btn" onClick={onEnter}>{P.cta}</button>}
           </div>
         </section>
 
