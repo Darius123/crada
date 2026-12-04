@@ -35,10 +35,49 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
   const { login, logout, authenticated, ready, user } = usePrivy();
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState(false);
+  // private beta: null = checking, true = allowlisted, false = not on the list
+  const [access, setAccess] = useState<boolean | null>(null);
+  const [checkedFor, setCheckedFor] = useState<string | null>(null);
 
   // The terminal is members-only: signed-out visitors go back to the landing page.
   useEffect(() => { if (ready && !authenticated) router.replace('/'); }, [ready, authenticated, router]);
-  if (!ready || !authenticated) {
+
+  // Every email and wallet linked to this account; any one on the allowlist lets them in.
+  const ids = (user?.linkedAccounts ?? []).flatMap(a => {
+    const x = a as { address?: string; email?: string };
+    return [x.address, x.email].filter((v): v is string => !!v);
+  });
+  const idKey = ids.sort().join(',');
+  useEffect(() => {
+    if (!authenticated || !idKey) return;
+    let cancelled = false;
+    fetch('/api/access/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: idKey.split(',') }) })
+      .then(r => r.json()).then(d => { if (!cancelled) { setAccess(!!d.ok); setCheckedFor(idKey); } })
+      .catch(() => { if (!cancelled) { setAccess(false); setCheckedFor(idKey); } });
+    return () => { cancelled = true; };
+  }, [authenticated, idKey]);
+
+  if (ready && authenticated && ((checkedFor === idKey && access === false) || !idKey)) {
+    return (
+      <div className={`terminal ${ui.variable} ${num.variable}`} style={{ display: 'grid', placeItems: 'center', padding: 24 }}>
+        <div className="card" style={{ maxWidth: 420, padding: 28, textAlign: 'center' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/crada-icon.png" alt="Crada" width={40} height={40} style={{ margin: '0 auto 16px' }} />
+          <h1 style={{ fontSize: 20, fontWeight: 600 }}>Crada is in private beta</h1>
+          <p className="muted" style={{ marginTop: 8 }}>
+            The terminal is open to invited members only for now. You&apos;re signed in as <b>{user?.email?.address ?? (ids[0] ? `${ids[0].slice(0, 4)}…${ids[0].slice(-4)}` : 'this account')}</b>, which isn&apos;t on the list yet.
+          </p>
+          <p className="muted" style={{ marginTop: 8 }}>Follow <a href="https://x.com/CradaHQ" target="_blank" rel="noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline' }}>@CradaHQ</a> for access.</p>
+          <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
+            <button className="btn wide" onClick={() => { logout().then(() => router.replace('/')); }}>Sign out</button>
+            <Link className="btn wide primary" href="/">Back home</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ready || !authenticated || checkedFor !== idKey || access !== true) {
     return (
       <div className={`terminal ${ui.variable} ${num.variable}`} style={{ display: 'grid', placeItems: 'center' }}>
         <div style={{ width: 24, height: 24, borderRadius: '50%', border: '2px solid #7c3aed', borderTopColor: 'transparent' }} className="animate-spin" aria-label="Loading" />
