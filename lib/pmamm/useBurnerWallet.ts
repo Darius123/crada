@@ -34,7 +34,10 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
   const [error, setError] = useState<string | null>(null);
 
   // localStorage only exists in the browser: create/load after mount (SSR-safe).
-  useEffect(() => setKeypair(loadOrCreateBurner(storageKey)), [storageKey]);
+  useEffect(() => {
+    const t = setTimeout(() => setKeypair(loadOrCreateBurner(storageKey)), 0);
+    return () => clearTimeout(t);
+  }, [storageKey]);
 
   const client: PmAmmClient | null = useMemo(
     () => (keypair ? createBurnerClient(connection, keypair) : null),
@@ -45,7 +48,7 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
   useEffect(() => {
     if (!keypair) return;
     let cancelled = false;
-    setStatus("funding");
+    Promise.resolve().then(() => { if (!cancelled) setStatus("funding"); });
     ensureFunded(connection, keypair.publicKey).then(({ balances, fund }) => {
       if (cancelled) return;
       setBalances(balances);

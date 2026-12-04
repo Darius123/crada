@@ -112,7 +112,7 @@ const STEP: Record<Asset, number> = { BTC: 500, ETH: 25, SOL: 1 };
 const SEED_USDC = 100;
 const FLASH_HOURS = 6;          // flash markets end on the next 6-hour UTC boundary at least 2h away
 const MAX_MIRRORS = 6;
-const MAX_CREATE_PER_RUN = 4;
+const MAX_CREATE_PER_RUN = 2;
 
 export interface KeeperReport { settled: { name: string; side: 'yes' | 'no'; evidence: string; tx: string }[]; created: { name: string; price: number; tx: string }[]; skipped: string[]; balances: { sol: number; usdc: number } }
 
@@ -205,4 +205,24 @@ export async function runKeeper(opts: { create?: boolean } = {}): Promise<Keeper
   }
   report.balances = await balances(c, me);
   return report;
+}
+
+// ── gas drip: the pm-AMM faucet's devnet SOL is often drained, so Crada covers visitors' network fees ──
+const GAS_SOL = 0.01;
+const dripped = new Map<string, number>(); // wallet -> last drip (per server instance)
+
+export async function dripGas(wallet: string): Promise<{ sent: boolean; sol: number; reason?: string; tx?: string }> {
+  if (CLUSTER !== 'devnet') return { sent: false, sol: 0, reason: 'devnet only' };
+  const to = new PublicKey(wallet);
+  const c = conn();
+  const sol = (await c.getBalance(to)) / 1e9;
+  if (sol >= 0.003) return { sent: false, sol, reason: 'has enough SOL' };
+  const last = dripped.get(wallet) ?? 0;
+  if (Date.now() - last < 10 * 60_000) return { sent: false, sol, reason: 'recently topped up' };
+  const { SystemProgram, Transaction, sendAndConfirmTransaction } = await import('@solana/web3.js');
+  const kp = builder();
+  if ((await c.getBalance(kp.publicKey)) / 1e9 < 0.2) return { sent: false, sol, reason: 'Crada gas reserve is low' };
+  const tx = await sendAndConfirmTransaction(c, new Transaction().add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: to, lamports: Math.round(GAS_SOL * 1e9) })), [kp], { commitment: 'confirmed' });
+  dripped.set(wallet, Date.now());
+  return { sent: true, sol: sol + GAS_SOL, tx };
 }

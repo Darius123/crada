@@ -10,12 +10,13 @@ import '@/app/terminal.css';
 const ui = Public_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-ui' });
 const num = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500'], variable: '--font-num' });
 
-export type NavKey = 'Markets' | 'Signals' | 'Edge' | 'Leaderboard' | 'Portfolio';
+export type NavKey = 'Markets' | 'Signals' | 'Edge' | 'pm-AMM' | 'Leaderboard' | 'Portfolio';
 
 const ICONS: Record<NavKey, string> = {
   Markets: 'M4 19V9m6 10V5m6 14v-7m4 7H3',
   Signals: 'M3 12h4l2-6 4 12 2-6h6',
   Edge: 'M4 18 10 12l4 4 6-8M15 8h5v5',
+  'pm-AMM': 'M4 20c4 0 6-16 16-16M4 4v16h16',
   Leaderboard: 'M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0V4Z',
   Portfolio: 'M4 7h16v12H4zM9 7V5h6v2M4 12h16',
 };
@@ -25,6 +26,7 @@ export const NAV: { label: NavKey; path: string }[] = [
   { label: 'Markets', path: '/markets' },
   { label: 'Signals', path: '/signals' },
   { label: 'Edge', path: '/edge' },
+  { label: 'pm-AMM', path: '/pmamm' },
   { label: 'Leaderboard', path: '/leaderboard' },
   { label: 'Portfolio', path: '/portfolio' },
 ];
