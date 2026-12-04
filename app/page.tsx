@@ -22,9 +22,16 @@ export default function Home() {
       const t = setTimeout(() => { if (!cancelled) setDenied(true); }, 6000);
       return () => { cancelled = true; clearTimeout(t); };
     }
-    fetch('/api/access/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: identityToken }) })
-      .then(r => r.json()).then(d => { if (cancelled) return; if (d.ok) router.replace('/markets'); else setDenied(true); })
-      .catch(() => { if (!cancelled) setDenied(true); });
+    const attempt = (n: number) => fetch('/api/access/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: identityToken }) })
+      .then(async r => {
+        if (cancelled) return;
+        if (r.ok) { router.replace('/markets'); return; }
+        if (r.status === 403) { setDenied(true); return; }        // checked, and not on the list
+        if (n < 3) setTimeout(() => { if (!cancelled) attempt(n + 1); }, 1500 * (n + 1)); // verification hiccup: retry
+        else setDenied(true);
+      })
+      .catch(() => { if (!cancelled && n < 3) setTimeout(() => attempt(n + 1), 1500 * (n + 1)); });
+    attempt(0);
     return () => { cancelled = true; };
   }, [ready, authenticated, identityToken, router]);
 

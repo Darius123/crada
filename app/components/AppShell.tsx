@@ -40,6 +40,13 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
   const logout = () => fetch('/api/access/session', { method: 'DELETE' }).catch(() => {}).then(() => privyLogout());
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState(false);
+  // side menu: collapsed icons by default, the Crada logo toggles labels (remembered per browser)
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => { try { setWide(localStorage.getItem('crada-rail') === 'wide'); } catch { /* storage blocked */ } }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  const toggleRail = () => setWide(w => { const n = !w; try { localStorage.setItem('crada-rail', n ? 'wide' : 'narrow'); } catch { /* storage blocked */ } return n; });
   // private beta: null = checking, true = allowlisted, false = not on the list
   const [access, setAccess] = useState<boolean | null>(null);
   const [checkedFor, setCheckedFor] = useState<string | null>(null);
@@ -57,9 +64,14 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
   useEffect(() => {
     if (!authenticated || !idKey) return;
     let cancelled = false;
-    fetch('/api/access/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: idKey }) })
-      .then(r => r.json()).then(d => { if (!cancelled) { setAccess(!!d.ok); setCheckedFor(idKey); } })
-      .catch(() => { if (!cancelled) { setAccess(false); setCheckedFor(idKey); } });
+    const attempt = (n: number) => fetch('/api/access/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: idKey }) })
+      .then(r => {
+        if (cancelled) return;
+        if (r.ok || r.status === 403 || n >= 3) { setAccess(r.ok); setCheckedFor(idKey); return; }
+        setTimeout(() => { if (!cancelled) attempt(n + 1); }, 1500 * (n + 1)); // verification hiccup: retry
+      })
+      .catch(() => { if (!cancelled) { if (n < 3) setTimeout(() => attempt(n + 1), 1500 * (n + 1)); else { setAccess(false); setCheckedFor(idKey); } } });
+    attempt(0);
     return () => { cancelled = true; };
   }, [authenticated, idKey]);
   // No identity token shortly after sign-in means it can't be verified: treat as not on the list.
@@ -101,12 +113,12 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
   const who = sol?.address ? `${sol.address.slice(0, 4)}…${sol.address.slice(-4)}` : user?.email?.address ?? 'Connected';
 
   return (
-    <div className={`terminal ${ui.variable} ${num.variable}`}>
+    <div className={`terminal ${ui.variable} ${num.variable} ${wide ? 'rail-wide' : ''}`}>
       <nav className="rail" aria-label="Crada">
-        <Link className="mark" href="/markets" aria-label="Crada home">
+        <button className="mark" onClick={toggleRail} aria-expanded={wide} aria-label={wide ? 'Collapse menu' : 'Expand menu'} title={wide ? 'Collapse menu' : 'Expand menu'}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/crada-icon.png" alt="Crada" width={30} height={30} />
-        </Link>
+          <img src={wide ? '/crada-logo.png' : '/crada-icon.png'} alt="Crada" height={30} style={wide ? { height: 64, width: 'auto', margin: '-17px 0' } : { height: 30, width: 'auto' }} />
+        </button>
         {NAV.map(n => (
           <Link key={n.label} href={n.path} aria-label={n.label} aria-current={n.label === active ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[n.label]} /></svg>

@@ -6,7 +6,7 @@ import { GATE_COOKIE, GATE_TTL, signGate } from '@/lib/gate';
 export const dynamic = 'force-dynamic';
 
 const APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID!;
-const JWKS = createRemoteJWKSet(new URL(`https://auth.privy.io/api/v1/apps/${APP_ID}/jwks.json`));
+const JWKS = createRemoteJWKSet(new URL(`https://auth.privy.io/api/v1/apps/${APP_ID}/jwks.json`), { timeoutDuration: 15_000, cooldownDuration: 30_000, cacheMaxAge: 6 * 3600_000 });
 
 /**
  * Exchange a Privy identity token for the private-beta cookie.
@@ -22,7 +22,12 @@ export async function POST(req: Request) {
     sub = String(payload.sub);
     const raw = payload.linked_accounts;
     linked = typeof raw === 'string' ? JSON.parse(raw) : Array.isArray(raw) ? raw : [];
-  } catch {
+  } catch (e) {
+    // a slow or failed key download is not the user's fault: tell the client to retry
+    const code = (e as { code?: string })?.code ?? '';
+    if (/JWKS_TIMEOUT|JWKS_NO_MATCHING_KEY|ERR_JOSE_GENERIC|fetch/i.test(code + String(e))) {
+      return NextResponse.json({ ok: false, error: 'verify_unavailable' }, { status: 503 });
+    }
     return NextResponse.json({ ok: false, error: 'invalid_token' }, { status: 401 });
   }
   const ids = linked.flatMap(a => [a.address, a.email]).filter((v): v is string => typeof v === 'string');

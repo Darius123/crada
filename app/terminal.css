@@ -48,6 +48,25 @@
   & .rail .sep { width: 20px; height: 1px; background: var(--border); margin: 8px 0; }
   & .rail .bottom { margin-top: auto; }
   & .rail svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  & .rail button.mark { background: none; border: 0; cursor: pointer; border-radius: 6px; }
+  & .rail button.mark:hover { background: var(--raised); }
+  & .rail, & .top, & .canvas { transition: width .18s var(--ease, ease), left .18s var(--ease, ease), margin-left .18s var(--ease, ease); }
+
+  /* expanded side menu (desktop and tablet only; phones keep the bottom tab bar) */
+  @media (min-width: 761px) {
+    &.rail-wide { --rail: 200px; }
+    &.rail-wide .rail { align-items: stretch; padding: 12px 10px; }
+    &.rail-wide .rail .mark { width: auto; justify-content: start; padding: 0 8px; }
+    &.rail-wide .rail a { width: 100%; display: flex; justify-content: start; gap: 12px; padding: 0 10px; border-radius: 6px; }
+    &.rail-wide .rail a:hover { background: var(--raised); }
+    &.rail-wide .rail a[aria-current="page"] { background: var(--active); }
+    &.rail-wide .rail a[aria-current="page"]::after { right: -11px; }
+    &.rail-wide .rail a .tip { position: static; opacity: 1; background: none; box-shadow: none; padding: 0; font-size: 14px; color: inherit; pointer-events: auto; }
+    &.rail-wide .rail .sep { width: auto; margin: 8px 10px; }
+  }
+  @media (min-width: 761px) and (max-width: 1440px) {
+    &.rail-wide .hide-md, &.rail-wide .hide-lg { display: none; }
+  }
 
   & .top { position: fixed; top: 0; left: var(--rail); right: 0; height: var(--top); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; padding: 0 var(--pad); background: var(--ground); z-index: 30; }
   & .top .crumb { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
