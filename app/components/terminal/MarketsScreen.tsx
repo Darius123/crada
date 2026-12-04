@@ -85,7 +85,7 @@ export default function MarketsScreen() {
           <div className="card-h"><h2>Most traded, last 24h</h2><span className="meta">{loading ? '' : `${Math.min(shown, list.length)} of ${list.length}`}</span></div>
           {loading ? <Skeleton rows={10} /> : (
             <table style={{ marginTop: 8 }}>
-              <thead><tr><th>Market</th><th className="hide-md">Venue</th><th className="r">Chance</th><th className="hide-sm">Crada fair</th><th className="r">24h volume</th><th className="r hide-md">Closes</th></tr></thead>
+              <thead><tr><th>Market</th><th className="hide-md">Venue</th><th className="r">Chance</th><th className="hide-sm hide-lg">Crada fair</th><th className="r">24h volume</th><th className="r hide-md">Closes</th></tr></thead>
               <tbody>
                 {list.length === 0 && <tr><td colSpan={6} className="muted" style={{ height: 56 }}>No markets match. Try another category or search.</td></tr>}
                 {list.slice(0, shown).map(r => (
@@ -97,7 +97,7 @@ export default function MarketsScreen() {
                     </div></td>
                     <td className="hide-md"><Venue name={r.venue} /></td>
                     <td className="r num" style={{ fontSize: 15, fontWeight: 500 }}>{pct(r.p)}</td>
-                    <td className="hide-sm">{r.fair != null ? <GapStrip market={r.p} fair={r.fair} width={120} /> : <span className="faint">—</span>}</td>
+                    <td className="hide-sm hide-lg">{r.fair != null ? <GapStrip market={r.p} fair={r.fair} width={120} /> : <span className="faint">—</span>}</td>
                     <td className="r num">{usdK(r.v24)}</td>
                     <td className="r num faint hide-md">{new Date(r.end * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
                   </tr>

@@ -162,6 +162,13 @@
   & .sidepick button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--accent); }
   & .side-yes { color: var(--pos); font-weight: 600; } & .side-no { color: var(--neg); font-weight: 600; }
   & .show-sm { display: none; }
+  /* tables never slide under a side panel: scroll inside their card as a last resort */
+  & .row > .card { overflow-x: auto; min-width: 0; }
+
+  @media (min-width: 1101px) and (max-width: 1440px) {
+    & .hide-lg { display: none; }
+    & .qcell .q, & .qcell .sub { max-width: 260px; }
+  }
 
   @media (max-width: 1100px) {
     & .row { grid-template-columns: 1fr; }
