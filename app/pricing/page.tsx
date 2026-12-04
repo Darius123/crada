@@ -5,6 +5,9 @@ import { usePrivy } from '@privy-io/react-auth';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/app/components/AppShell';
 import { TitleRow, TextSel } from '@/app/components/terminal/ui';
+
+/** Paid plans stay switched off until a live payment provider is set up. Set NEXT_PUBLIC_PAID_PLANS=on to open checkout. */
+const PAID_OPEN = process.env.NEXT_PUBLIC_PAID_PLANS === 'on';
 import SolanaCheckoutModal from '@/app/components/SolanaCheckoutModal';
 
 type Plan = 'free' | 'pro' | 'max' | 'enterprise';
@@ -69,7 +72,7 @@ export default function PricingPage() {
   const userEmail = emailOf(user);
 
   useEffect(() => {
-    if (!ready || !authenticated || !user?.id) return;
+    if (!PAID_OPEN || !ready || !authenticated || !user?.id) return;
     fetch(`/api/subscription/status?userId=${user.id}`).then(r => r.json()).then(d => {
       setCurrentPlan(d.plan ?? 'free');
       const planCode = d.subscription?.planCode ?? '';
@@ -106,7 +109,7 @@ export default function PricingPage() {
     <AppShell active={null} crumb={<b>Plans</b>}>
       <TitleRow
         title="Plans"
-        finding={<>You&apos;re on <b>{current.name}</b>{currentBilling ? `, billed ${currentBilling}` : ''}. Launch prices while Crada is in beta. Cancel anytime.</>}
+        finding={PAID_OPEN ? <>You&apos;re on <b>{current.name}</b>{currentBilling ? `, billed ${currentBilling}` : ''}. Launch prices while Crada is in beta. Cancel anytime.</> : <>You&apos;re on <b>Free</b>. Pro and Max open soon, at these launch prices.</>}
       />
       <div className="bar-row">
         <div style={{ padding: '10px 0' }}><TextSel<Billing> label="Billing" items={[['monthly', 'Monthly'], ['annual', 'Annual · 2 months free']]} value={billing} onChange={setBilling} /></div>
@@ -125,7 +128,8 @@ export default function PricingPage() {
           const isDowngrade = authenticated && PLAN_RANK[plan.key] < PLAN_RANK[currentPlan];
           const paid = plan.key === 'pro' || plan.key === 'max';
           let cta = plan.cta;
-          if (isExactCurrent) cta = 'Current plan';
+          if (paid && !PAID_OPEN) cta = 'Coming soon';
+          else if (isExactCurrent) cta = 'Current plan';
           else if (isSwitchToAnnual) cta = 'Switch to annual, save 17%';
           else if (isSwitchToMonthly) cta = 'Switch to monthly';
           else if (isDowngrade) cta = 'Downgrade';
@@ -143,13 +147,13 @@ export default function PricingPage() {
                 <div className="note" style={{ minHeight: 18 }}>{info.was ? <><s>{info.was}</s> launch price</> : null}{billing === 'annual' && info.perMonth ? ` · ${info.perMonth}` : ''}</div>
               </div>
               <p className="muted" style={{ minHeight: 40 }}>{plan.description}</p>
-              <button className={`btn wide ${primary ? 'primary' : ''}`} disabled={isExactCurrent || loading !== null}
-                style={isExactCurrent ? { opacity: 0.6, cursor: 'default' } : undefined}
+              <button className={`btn wide ${primary && PAID_OPEN ? 'primary' : ''}`} disabled={isExactCurrent || loading !== null || (paid && !PAID_OPEN)}
+                style={isExactCurrent || (paid && !PAID_OPEN) ? { opacity: 0.6, cursor: 'default' } : undefined}
                 onClick={() => {
                   if (isDowngrade) { window.location.assign('mailto:hello@crada.fun?subject=Plan%20Downgrade%20Request'); return; }
                   if (!isExactCurrent) subscribe(plan.key);
                 }}>{cta}</button>
-              {paid && !isExactCurrent && !isDowngrade && (
+              {PAID_OPEN && paid && !isExactCurrent && !isDowngrade && (
                 <button className="btn wide" onClick={() => { if (!authenticated) { login(); return; } setSolanaModal({ planId }); }}>Pay with USDC on Solana</button>
               )}
               <ul style={{ listStyle: 'none', display: 'grid', gap: 8, marginTop: 6 }}>
@@ -161,7 +165,7 @@ export default function PricingPage() {
         })}
       </section>
 
-      <p className="note" style={{ marginTop: 16 }}>All prices in USD. Pay by card through Lemon Squeezy or Paystack, or in USDC on Solana. Questions: <a href="mailto:hello@crada.fun" className="ink-accent">hello@crada.fun</a>.</p>
+      <p className="note" style={{ marginTop: 16 }}>{PAID_OPEN ? 'All prices in USD. Pay by card through Lemon Squeezy or Paystack, or in USDC on Solana.' : 'Pro and Max are coming soon. Everything in Free is open to beta members now.'} Questions: <a href="mailto:hello@crada.fun" className="ink-accent">hello@crada.fun</a>.</p>
 
       {emailModal && (
         <div role="dialog" aria-modal="true" aria-labelledby="emH" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.7)' }} onClick={() => setEmailModal(null)}>

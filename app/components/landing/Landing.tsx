@@ -194,7 +194,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
             <div className="price">{P.p}<span className="per">{P.per}</span></div>
             {P.was && <p className="was">{P.was}</p>}
             <p className="inc">{P.inc}</p>
-            {P.n === 'Enterprise' ? <a className="btn" href="mailto:hello@crada.fun">{P.cta}</a> : <button className="btn" onClick={onEnter}>{P.cta}</button>}
+            {P.n === 'Enterprise' ? <a className="btn" href="mailto:hello@crada.fun">{P.cta}</a> : P.n === 'Free' ? <button className="btn" onClick={onEnter}>{P.cta}</button> : <button className="btn" disabled style={{ opacity: 0.6, cursor: 'default' }}>Coming soon</button>}
           </div>
         </section>
 
