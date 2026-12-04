@@ -116,11 +116,10 @@ export default function PolymarketPage() {
               <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Moments that moved it</div>
               {moves.map((x, i) => {
                 const u = underMove(x.t);
-                return <div key={x.t} style={{ display: 'grid', gridTemplateColumns: '28px 1fr auto auto', gap: 16, alignItems: 'center', padding: '9px 0', borderTop: '1px solid var(--rule)' }}>
+                return <div key={x.t} style={{ display: 'grid', gridTemplateColumns: '28px 1fr auto', gap: 12, alignItems: 'center', padding: '9px 0', borderTop: '1px solid var(--rule)' }}>
                   <span className="num" style={{ width: 20, height: 20, borderRadius: '50%', border: '1px solid var(--accent-ink)', color: 'var(--accent-ink)', fontSize: 11, lineHeight: '18px', textAlign: 'center' }}>{i + 1}</span>
                   <span>{shortDate(x.t)} · chance {x.d > 0 ? 'jumped' : 'fell'} from {cents(x.from)} to {cents(x.p)}</span>
-                  <span className="num">{x.d > 0 ? '+' : '−'}{Math.abs(x.d * 100).toFixed(0)} pts</span>
-                  <span className="num muted">{u != null && em ? `${em.asset} ${u >= 0 ? '+' : '−'}${Math.abs(u * 100).toFixed(1)}%` : ''}</span>
+                  <span className="num" style={{ textAlign: 'right' }}>{x.d > 0 ? '+' : '−'}{Math.abs(x.d * 100).toFixed(0)} pts<br /><span className="muted" style={{ fontSize: 12 }}>{u != null && em ? `${em.asset} ${u >= 0 ? '+' : '−'}${Math.abs(u * 100).toFixed(1)}%` : ''}</span></span>
                 </div>;
               })}
             </div>}

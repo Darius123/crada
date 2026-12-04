@@ -168,7 +168,8 @@
   & .credits a { text-decoration: underline; text-underline-offset: 2px; }
 
   @media (max-width: 1000px) {
-    & .stage { left: 24%; }
+    & .hero { min-height: auto; }
+    & .stage { position: relative; left: calc(-1 * var(--m)); width: calc(100% + 2 * var(--m)); top: auto; height: 600px; margin-top: 56px; }
     & .feat, & .tm { grid-template-columns: 1fr; }
     & .fstage { position: relative; top: 0; padding: 40px 0 40px 24px; min-height: 0; }
     & .ofoot .grid { grid-template-columns: 1fr 1fr; }
@@ -178,13 +179,14 @@
     & .nav ul li:not(:last-child) { display: none; }
     & .nav img { height: 44px; }
     & .hero { min-height: auto; }
-    & .hero h1 { font-size: 11vw; margin-top: 28px; }
+    & .hero h1 { font-size: 9vw; margin-top: 28px; }
     & .hero .lede { font-size: 16px; }
-    & .stage { position: relative; left: calc(-1 * var(--m)); width: 100vw; top: auto; height: 520px; margin-top: 48px; clip-path: polygon(72px 0, 100% 0, 100% 100%, 0 100%, 0 56px, 72px 56px); }
+    & .stage { height: 520px; margin-top: 48px; clip-path: polygon(72px 0, 100% 0, 100% 100%, 0 100%, 0 56px, 72px 56px); }
     & .stage-inner { left: 16px; top: 72px; }
     & .frag { width: 620px; }
     & .fstage .frag { width: 560px; }
-    & .bigctl { right: -30vw; font-size: 6.4vw; }
+    & .bigctl { left: 16px; right: 16px; width: auto; bottom: 6%; font-size: 4.6vw; }
+    & .show { height: auto; min-height: 720px; }
     & .show .copy { top: 48px; }
     & .pricing, & .faq { grid-template-columns: 1fr; }
     & .plan-stage { grid-column: 1; position: static; margin-top: 32px; }

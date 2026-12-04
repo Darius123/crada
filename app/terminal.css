@@ -75,7 +75,7 @@
   & .tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--accent); }
   & .tabs .count { color: var(--faint); margin-left: 6px; font-family: var(--font-num), monospace; }
   & .textsel { display: inline-flex; gap: 14px; }
-  & .textsel button { position: relative; color: var(--faint); padding-bottom: 3px; }
+  & .textsel button { position: relative; color: var(--faint); padding-bottom: 3px; white-space: nowrap; }
   & .textsel button[aria-pressed="true"] { color: var(--text); }
   & .textsel button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--accent); }
   & .bar-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); margin-top: 20px; flex-wrap: wrap; }
@@ -102,7 +102,7 @@
   & .qcell { display: flex; align-items: center; gap: 12px; min-width: 0; }
   & .qcell img, & .qcell .ph { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; flex: none; background: var(--raised); }
   & .qcell .q { overflow: hidden; text-overflow: ellipsis; max-width: 360px; font-weight: 500; display: block; }
-  & .qcell .sub { color: var(--faint); font-size: 12px; line-height: 16px; }
+  & .qcell .sub { color: var(--faint); font-size: 12px; line-height: 16px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
   & .venue { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
   & .venue i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; background: #f5f5f6; }
   & .venue.kalshi i { background: #8d8f95; }
@@ -179,6 +179,7 @@
     & .kpis > div:nth-child(n+3) { border-top: 1px solid var(--rule); }
     & .hide-sm { display: none; }
     & td, & th { padding: 0 8px; }
-    & .qcell .q { max-width: 190px; }
+    & .qcell .q, & .qcell .sub { max-width: 190px; }
+    & .textsel { flex-wrap: wrap; row-gap: 6px; }
   }
 }

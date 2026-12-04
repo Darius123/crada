@@ -42,7 +42,8 @@ export function PriceChart({ series, under, underLabel, fair, marks = [], height
   const Y2 = (v: number) => T + h1 + gap + (1 - (v - umin) / (umax - umin || 1)) * h2;
   const ut: number[] = []; if (u.length) for (let v = umin; v <= umax + 1e-9; v += ustep) ut.push(v);
   const H = T + h1 + (under ? gap + h2 : 0) + B;
-  const xstep = Math.ceil(series.length / 6);
+  // one date label per ~90px, between 3 and 6 labels, so they never collide on a phone
+  const xstep = Math.ceil(series.length / Math.max(3, Math.min(6, Math.floor((W - L - R) / 90))));
   const clampX = (t: number) => Math.max(L, Math.min(X(t), W - R));
   return (
     <div ref={ref}>

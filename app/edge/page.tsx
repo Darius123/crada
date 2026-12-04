@@ -91,9 +91,9 @@ export default function EdgePage() {
       <div className="bar-row">
         <Tabs<Asset> items={[['BTC', 'BTC'], ['ETH', 'ETH'], ['SOL', 'SOL']]} value={asset} onChange={setAsset} counts={{ BTC: count('BTC'), ETH: count('ETH'), SOL: count('SOL') }} />
         <div style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', padding: '6px 0' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'var(--muted)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'var(--muted)', flexWrap: 'wrap' }}>
             How wild will crypto get?
-            <input type="range" min={0.5} max={2} step={0.05} value={mult} onChange={e => setMult(+e.target.value)} style={{ width: 180 }} aria-label="Volatility, as a multiple of the last 90 days" />
+            <input type="range" min={0.5} max={2} step={0.05} value={mult} onChange={e => setMult(+e.target.value)} style={{ width: 180, maxWidth: '100%' }} aria-label="Volatility, as a multiple of the last 90 days" />
             <span className="num" style={{ color: 'var(--text)', minWidth: 110 }}>{mult.toFixed(2)}× · {Math.round(vol * 100)}% vol</span>
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)', cursor: 'pointer' }}>
@@ -135,7 +135,7 @@ export default function EdgePage() {
       <h2 className="section-title">{rows.length} {only ? 'mispriced ' : ''}{asset} markets</h2>
       <section className="card" style={{ marginTop: 12 }}>
         <table>
-          <thead><tr><th>Market</th><th className="hide-md">Type</th><th className="r">Market</th><th className="hide-sm">Market vs fair</th><th className="r">Fair</th><th className="r">Edge</th><th>Take</th><th className="r hide-md">Hedge per $100</th><th className="r hide-md">Closes</th></tr></thead>
+          <thead><tr><th>Market</th><th className="hide-md">Type</th><th className="r">Market</th><th className="hide-sm">Market vs fair</th><th className="r">Fair</th><th className="r hide-sm">Edge</th><th>Take</th><th className="r hide-md">Hedge per $100</th><th className="r hide-md">Closes</th></tr></thead>
           <tbody>
             {!assets && <tr><td colSpan={9}><Skeleton rows={4} /></td></tr>}
             {assets && rows.length === 0 && <tr><td colSpan={9} className="muted" style={{ height: 56 }}>No {asset} market looks mispriced at this view. Move the slider to test another.</td></tr>}
@@ -148,7 +148,7 @@ export default function EdgePage() {
                   <td className="r num">{pct(mk)}</td>
                   <td className="hide-sm"><GapStrip market={mk} fair={m.f} /></td>
                   <td className="r num ink-accent">{pct(m.f)}</td>
-                  <td className="r num">{m.edge > 0.01 ? pts(m.edge) : <span className="faint">—</span>}</td>
+                  <td className="r num hide-sm">{m.edge > 0.01 ? pts(m.edge) : <span className="faint">—</span>}</td>
                   <td>{m.edge > 0.01 && m.side ? <><span className={`side-${m.side}`}>Buy {m.side.toUpperCase()}</span> <span className="faint num">{cents((m.side === 'yes' ? m.yesAsk : m.noAsk) ?? 0)}</span></> : <span className="faint">Fair</span>}</td>
                   <td className="r num hide-md">{h && m.edge > 0.01 && h.notional >= 1 ? <>{h.direction === 'short' ? 'Short' : 'Long'} {usd(h.notional)} <span className="faint">{h.units.toFixed(dp)} {asset}</span></> : <span className="faint">—</span>}</td>
                   <td className="r num hide-md faint">{daysUntil(m.closeTime)}d</td>
