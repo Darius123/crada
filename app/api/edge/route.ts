@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ASSET_IDS, EDGE_SERIES, priceMarket, type Asset, type EdgeMarket, type RawMarket } from '@/lib/edge';
 import { getRealizedVol, getSpot } from '@/lib/coingecko';
+import { getPerpStats, type PerpStats } from '@/lib/phoenix';
 
 // Kalshi's public market-data API (no key). Tickers match DFlow's tokenized markets 1:1.
 const KALSHI = 'https://api.elections.kalshi.com/trade-api/v2';
@@ -57,15 +58,16 @@ export async function GET(req: Request) {
 
   try {
     const assets = Object.keys(ASSET_IDS) as Asset[];
-    const [spot, vols, seriesData] = await Promise.all([
+    const [spot, perps, vols, seriesData] = await Promise.all([
       getSpot(assets.map(a => ASSET_IDS[a])),
+      Promise.all(assets.map(a => getPerpStats(a))),
       Promise.all(assets.map(a => getRealizedVol(ASSET_IDS[a]).catch(() => null))),
       Promise.all(Object.keys(EDGE_SERIES).map(fetchSeries)),
     ]);
 
     const assetInfo = Object.fromEntries(
-      assets.map((a, i) => [a, { spot: spot[ASSET_IDS[a]]?.usd ?? null, change24h: spot[ASSET_IDS[a]]?.change24h ?? 0, vol: vols[i] }]),
-    ) as Record<Asset, { spot: number | null; change24h: number; vol: number | null }>;
+      assets.map((a, i) => [a, { spot: spot[ASSET_IDS[a]]?.usd ?? null, change24h: spot[ASSET_IDS[a]]?.change24h ?? 0, vol: vols[i], perp: perps[i] }]),
+    ) as Record<Asset, { spot: number | null; change24h: number; vol: number | null; perp: PerpStats | null }>;
 
     const now = Date.now() / 1000;
     const markets: EdgeMarket[] = [];

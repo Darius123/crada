@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Space_Grotesk, Inter } from 'next/font/google';
 import { bestEdge, fairValue, type Asset, type EdgeMarket } from '@/lib/edge';
+import type { PerpStats } from '@/lib/phoenix';
 
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
 const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'] });
 
-type AssetInfo = Record<Asset, { spot: number | null; change24h: number; vol: number | null }>;
+type AssetInfo = Record<Asset, { spot: number | null; change24h: number; vol: number | null; perp: PerpStats | null }>;
 
 const ASSET_COLORS: Record<Asset, string> = { BTC: '#f7931a', ETH: '#8c8cf7', SOL: '#14f195' };
 const KIND_LABEL = { terminal: 'Price at expiry', 'touch-up': 'Touch ↑', 'touch-down': 'Touch ↓' } as const;
@@ -82,7 +83,7 @@ export default function EdgePage() {
         </h1>
         <p className="mt-4 text-sm md:text-base max-w-2xl" style={{ color: 'rgba(255,255,255,0.55)' }}>
           Every BTC, ETH and SOL prediction market, priced from live spot and volatility. Where the order book is wrong,
-          Crada shows the side to take and lets you buy it on Solana in one click.
+          Crada shows the side to take, and the Phoenix perp hedge that turns it into a pure bet on the mispricing.
         </p>
 
         {/* Asset strip */}
@@ -104,6 +105,16 @@ export default function EdgePage() {
                   </span>
                   {info?.vol ? <span className="hidden sm:inline"> · vol {(info.vol * volMult * 100).toFixed(0)}%</span> : null}
                 </p>
+                {info?.perp && (
+                  <a href={info.perp.url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}
+                    className="hidden sm:block text-[11px] mt-2 pt-2 tabular-nums hover:text-white transition-colors"
+                    style={{ borderTop: '1px solid rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.45)' }}>
+                    <span style={{ color: '#fb923c' }}>Phoenix perp</span> {usd(info.perp.mark)} · funding{' '}
+                    <span style={{ color: info.perp.fundingAnnualized >= 0 ? '#4ade80' : '#f87171' }}>
+                      {info.perp.fundingAnnualized >= 0 ? '+' : ''}{(info.perp.fundingAnnualized * 100).toFixed(1)}%/yr
+                    </span>
+                  </a>
+                )}
               </div>
             );
           })}
@@ -151,7 +162,7 @@ export default function EdgePage() {
         )}
 
         {/* Table header (desktop) */}
-        <div className="hidden md:grid mt-8 px-5 pb-3 text-[10px] font-bold uppercase tracking-widest"
+        <div className="hidden md:grid gap-x-4 mt-8 px-5 pb-3 text-[10px] font-bold uppercase tracking-widest"
           style={{ gridTemplateColumns: '5fr 2fr 1.4fr 1.4fr 1.6fr 1.6fr', color: 'rgba(255,255,255,0.35)' }}>
           <span>Market</span><span>Type</span><span className="text-right">Market</span><span className="text-right">Crada fair</span>
           <span className="text-right">Edge</span><span />
@@ -176,7 +187,7 @@ export default function EdgePage() {
             const href = `/kalshi/${m.ticker}${m.side ? `?side=${m.side}` : ''}`;
             return (
               <div key={m.ticker} onClick={() => router.push(href)}
-                className="grid grid-cols-2 md:grid-cols-none gap-y-3 items-center px-4 md:px-5 py-4 rounded-xl cursor-pointer transition-colors md:[grid-template-columns:5fr_2fr_1.4fr_1.4fr_1.6fr_1.6fr]"
+                className="grid grid-cols-2 md:grid-cols-[5fr_2fr_1.4fr_1.4fr_1.6fr_1.6fr] gap-y-3 md:gap-x-4 items-center px-4 md:px-5 py-4 rounded-xl cursor-pointer transition-colors"
                 style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}
                 onMouseEnter={e => (e.currentTarget.style.borderColor = 'rgba(124,58,237,0.4)')}
                 onMouseLeave={e => (e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)')}>
@@ -249,6 +260,7 @@ export default function EdgePage() {
             Data by CoinGecko API
           </a>
           <span>Order books: Kalshi · Settlement on Solana via DFlow</span>
+          <a href="https://phoenix.trade" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Perps data by Phoenix</a>
           {updatedAt && <span>Updated {new Date(updatedAt).toLocaleTimeString()}</span>}
         </div>
       </main>

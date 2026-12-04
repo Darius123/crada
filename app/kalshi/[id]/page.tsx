@@ -15,6 +15,7 @@ const inter = Inter({ subsets: ['latin'], weight: ['300', '400', '500', '600'] }
 const DFLOW_QUOTE = '/api/dflow/quote';
 const DFLOW_STATUS = 'https://quote-api.dflow.net/order-status';
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const ONCHAIN_TRADING = process.env.NEXT_PUBLIC_ONCHAIN_TRADING === '1';
 
 const STATUS_MSGS: Record<string, string> = {
   pending: 'Order submitted — waiting for confirmation...',
@@ -164,7 +165,6 @@ export default function KalshiMarketPage() {
   const [tradeTab, setTradeTab] = useState<'yes' | 'no'>('yes');
   const [amount, setAmount] = useState('');
   const [history, setHistory] = useState<HistoryPoint[]>([]);
-  const [terminalOpen, setTerminalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'news'>('overview');
   const [news, setNews] = useState<{ title: string; link: string; source: string; minsAgo: number; sentiment: 'yes' | 'no' | 'neutral' }[]>([]);
   const [newsLoading, setNewsLoading] = useState(false);
@@ -181,14 +181,9 @@ export default function KalshiMarketPage() {
   const [txError, setTxError] = useState<string | null>(null);
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
 
-  // Deep link from /edge: ?side=yes|no preselects the side Crada Edge recommends.
-  useEffect(() => {
-    const side = new URLSearchParams(window.location.search).get('side');
-    if (side === 'yes' || side === 'no') setTradeTab(side);
-  }, []);
-
   const takeEdgeSide = (side: 'yes' | 'no') => {
     setTradeTab(side);
+    if (!ONCHAIN_TRADING && market?.tradeUrl) { window.open(market.tradeUrl, '_blank', 'noopener'); return; }
     if (window.innerWidth < 1024) setTradeModalOpen(true);
   };
 
@@ -205,7 +200,12 @@ export default function KalshiMarketPage() {
   useEffect(() => {
     fetch(`/api/kalshi/${id}`)
       .then(r => r.json())
-      .then(d => { setMarket(d); setLoading(false); })
+      .then(d => {
+        setMarket(d); setLoading(false);
+        // Deep link from /edge: ?side=yes|no preselects the side Crada Edge recommends.
+        const side = new URLSearchParams(window.location.search).get('side');
+        if (side === 'yes' || side === 'no') setTradeTab(side);
+      })
       .catch(() => setLoading(false));
     fetch(`/api/kalshi/${id}/history`)
       .then(r => r.json())
@@ -217,7 +217,8 @@ export default function KalshiMarketPage() {
   const yesMint = usdcAcct?.yesMint;
   const noMint = usdcAcct?.noMint;
   const outputMint = tradeTab === 'yes' ? yesMint : noMint;
-  const canTradeOnChain = !!(outputMint && market?.status && ['active', 'open'].includes(market.status));
+  // In-app execution needs a DFlow integrator key; off by default — Crada routes you to the venue instead.
+  const canTradeOnChain = ONCHAIN_TRADING && !!(outputMint && market?.status && ['active', 'open'].includes(market.status));
 
   const fetchQuote = useCallback(async () => {
     const amt = parseFloat(amount);
@@ -386,7 +387,7 @@ export default function KalshiMarketPage() {
               <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
               </svg>
-              AI Verified
+              Live Market
             </span>
             {isFinalized && market.result && (
               <span className="px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest" style={{ background: market.result === 'yes' ? 'rgba(77,224,130,0.10)' : 'rgba(248,113,113,0.10)', color: market.result === 'yes' ? '#4de082' : '#f87171', border: `1px solid ${market.result === 'yes' ? 'rgba(77,224,130,0.30)' : 'rgba(248,113,113,0.30)'}` }}>
@@ -773,13 +774,13 @@ export default function KalshiMarketPage() {
               </div>
               <div>
                 <p className="text-sm font-bold text-white">Crada Intelligence</p>
-                <p className="text-[10px] uppercase tracking-widest" style={{ color: 'rgba(255,255,255,0.4)' }}>Live Edge Monitoring</p>
+                <p className="text-[10px] uppercase tracking-widest" style={{ color: 'rgba(255,255,255,0.4)' }}>Market Read</p>
               </div>
             </div>
 
             <div className="rounded-xl p-4 mb-4" style={{ background: 'rgba(0,0,0,0.60)' }}>
               <div className="flex items-center gap-2 mb-2">
-                <p className="text-[10px] uppercase tracking-widest" style={{ color: 'rgba(255,255,255,0.4)' }}>Calculated Edge</p>
+                <p className="text-[10px] uppercase tracking-widest" style={{ color: 'rgba(255,255,255,0.4)' }}>Skew vs 50/50</p>
                 <span className="text-sm font-mono font-bold" style={{ color: yesPct >= 50 ? '#4de082' : '#f87171' }}>
                   {edgePct}¢
                 </span>
@@ -790,21 +791,16 @@ export default function KalshiMarketPage() {
             </div>
 
             <button
-              onClick={() => setTerminalOpen(o => !o)}
+              onClick={() => router.push('/edge')}
               className={`${inter.className} text-xs flex items-center gap-1 transition-opacity hover:opacity-70`}
               style={{ color: '#7C3AED' }}
             >
-              View Full Terminal Data
+              Open Crada Edge terminal
               <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
               </svg>
             </button>
 
-            {terminalOpen && (
-              <p className={`${inter.className} text-xs mt-3`} style={{ color: 'rgba(255,255,255,0.4)' }}>
-                Coming Soon
-              </p>
-            )}
           </div>
           </div>
         </div>

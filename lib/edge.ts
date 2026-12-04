@@ -225,6 +225,31 @@ export function fairValue(
   return Math.min(0.999, Math.max(0.001, p));
 }
 
+/**
+ * Delta hedge for a prediction-market position, sized for a perp.
+ * Buying `stake` USDC of `side` at its ask gives N = stake / ask contracts paying $1 each.
+ * Position delta = N · ∂P(side)/∂S; the hedge is the opposite perp position in the underlying.
+ */
+export function hedgeFor(
+  m: Pick<EdgeMarket, 'kind' | 'lo' | 'hi' | 'k' | 'closeTime' | 'yesAsk' | 'noAsk'>,
+  side: 'yes' | 'no',
+  stake: number,
+  spot: number,
+  vol: number,
+): { direction: 'long' | 'short'; units: number; notional: number } | null {
+  const ask = side === 'yes' ? m.yesAsk : m.noAsk;
+  if (!ask || ask <= 0 || ask >= 1) return null;
+  const h = 0.005;
+  const dYes = (fairValue(m, spot * (1 + h), vol) - fairValue(m, spot * (1 - h), vol)) / (2 * spot * h);
+  const delta = (stake / ask) * (side === 'yes' ? dYes : -dYes); // $ P&L per $1 move in the underlying
+  if (!isFinite(delta) || Math.abs(delta) < 1e-12) return null;
+  return {
+    direction: delta > 0 ? 'short' : 'long',
+    units: Math.abs(delta),
+    notional: Math.abs(delta) * spot,
+  };
+}
+
 /** Best tradable side after crossing the spread: edge = fair − ask (YES) or (1 − fair) − ask (NO). */
 export function bestEdge(fair: number, yesAsk: number | null, noAsk: number | null): { side: 'yes' | 'no' | null; edge: number } {
   const yesEdge = yesAsk != null && yesAsk > 0 && yesAsk < 1 ? fair - yesAsk : -Infinity;
