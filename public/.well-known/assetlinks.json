@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "fun.crada.mobile",
+      "sha256_cert_fingerprints": ["69:8A:15:B8:79:96:D6:64:31:7B:4C:E7:CD:BC:98:C4:25:B8:9E:30:55:A6:D5:05:8B:82:E3:9A:07:55:A6:36"]
+    }
+  }
+]
