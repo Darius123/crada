@@ -82,7 +82,7 @@ export default function PmAmmPage() {
       <tr key={m.address} className={`link ${m.address === sel ? 'sel' : ''}`} onClick={() => setSel(m.address)} aria-selected={m.address === sel}>
         <td style={{ whiteSpace: 'normal' }}>
           <div style={{ fontWeight: 500 }}>{m.name.split(' · ')[0].replace(/ by .*/, '')}</div>
-          <div className="note">{m.kalshi ? <>Mirrors Kalshi <span className="num">{m.kalshi.ticker.split('-')[0]}</span></> : 'Crada flash market'}{h && (h.yes > 0 || h.no > 0) ? <> · <span className="ink-accent">you hold {h.yes > 0 ? `${usdc(h.yes)} YES` : `${usdc(h.no)} NO`}</span></> : null}</div>
+          <div className="note">{m.hit && !m.resolved ? <span className="side-yes">Level reached · settles YES</span> : m.kalshi ? <>Mirrors Kalshi <span className="num">{m.kalshi.ticker.split('-')[0]}</span></> : m.mirror ? 'Mirrors a Kalshi market' : 'Crada flash market'}{h && (h.yes > 0 || h.no > 0) ? <> · <span className="ink-accent">you hold {h.yes > 0 ? `${usdc(h.yes)} YES` : `${usdc(h.no)} NO`}</span></> : null}</div>
         </td>
         <td className="r num">{m.resolved ? <b className={m.winner === 'yes' ? 'side-yes' : 'side-no'}>{m.winner?.toUpperCase()}</b> : pc(m.price)}</td>
         <td className="r num hide-sm" style={{ color: '#b9a0ff' }}>{pc(m.fair)}</td>
@@ -214,6 +214,7 @@ function TradeCard({ m, client, ready, holding, now, onDone }: {
   return (
     <Card title={m.name.split(' · ')[0]} meta={<span className="note">{live ? `ends in ${endsIn(m.endTs, now)}` : m.resolved ? `settled ${winner?.toUpperCase()}` : 'awaiting settlement'}</span>}>
       <p className="muted" style={{ marginBottom: 12 }}>{m.rule}</p>
+      {m.hit && !m.resolved && <p className="side-yes" style={{ marginBottom: 12, fontWeight: 500 }}>The price has already reached this level, so this market will settle YES at expiry. YES is worth $1.</p>}
       <dl className="kv" style={{ marginBottom: 12 }}>
         <dt>Pool price (YES)</dt><dd className="num">{pc(poolPrice)}</dd>
         <dt>Crada fair (YES)</dt><dd className="num" style={{ color: '#b9a0ff' }}>{pc(m.fair)}</dd>

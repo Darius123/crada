@@ -55,7 +55,9 @@ export interface CradaPmMarket {
   liquidity: number;        // pool value in USDC
   resolved: boolean;
   winner: 'yes' | 'no' | null;
-  kalshi: { ticker: string; mid: number | null } | null;   // the Kalshi market this mirrors, if any
+  kalshi: { ticker: string; mid: number | null } | null;   // the Kalshi market this mirrors, if live in Edge data
+  mirror: boolean;          // opened to mirror a Kalshi market (vs a short Crada flash market)
+  hit: boolean;             // touch market whose price level has already been reached: settles YES at expiry
 }
 
 async function builderMarkets(client: PmAmmClient) {
@@ -75,11 +77,22 @@ const sameSpec = (a: PmSpec, b: Pick<EdgeMarket, 'asset' | 'kind' | 'lo' | 'hi' 
 export async function listCradaMarkets(): Promise<{ markets: CradaPmMarket[]; cluster: string; builder: string }> {
   const [items, edge] = await Promise.all([builderMarkets(readClient()), getEdgeData().catch(() => null)]);
   const now = Date.now() / 1000;
+  // touch markets: has the level already been reached since the market opened?
+  const touched = new Map<string, boolean>();
+  await Promise.all(items.filter(x => x.spec.kind !== 'terminal' && !x.m.resolved).map(async x => {
+    try {
+      const pts = await getRange(COINGECKO_ID[x.spec.asset], x.m.startTs.toNumber(), now);
+      const hi = Math.max(...pts.map(p => p.p)), lo = Math.min(...pts.map(p => p.p));
+      touched.set(x.pda.toBase58(), x.spec.kind === 'touch-up' ? hi >= x.spec.k! : lo <= x.spec.k!);
+    } catch { /* unknown: fall back to the model */ }
+  }));
   const markets = items.map(({ pda, m, name, spec }) => {
     const st = marketState(m);
     const endTs = m.endTs.toNumber();
     const a = edge?.assets[spec.asset];
-    const fair = !st.resolved && !st.expired && a?.spot && a.vol ? fairValue({ ...spec, closeTime: endTs }, a.spot, a.vol, now) : null;
+    const hit = touched.get(pda.toBase58()) ?? false;
+    const model = !st.resolved && !st.expired && a?.spot && a.vol ? fairValue({ ...spec, closeTime: endTs }, a.spot, a.vol, now) : null;
+    const fair = hit && !st.resolved ? 1 : model;
     const mirror = edge?.markets.find(e => sameSpec(spec, e) && Math.abs(e.closeTime - endTs) < 600) ?? null;
     return {
       address: pda.toBase58(), marketId: m.marketId.toNumber(), name, spec, rule: ruleText(spec, endTs),
@@ -87,6 +100,8 @@ export async function listCradaMarkets(): Promise<{ markets: CradaPmMarket[]; cl
       liquidity: st.lEff > 0 ? st.lEff * Math.exp(-0.5 * Math.pow(phiInvSafe(st.price), 2)) / Math.sqrt(2 * Math.PI) / 1e6 : 0,
       resolved: st.resolved, winner: st.winner,
       kalshi: mirror ? { ticker: mirror.ticker, mid: mirror.mid } : null,
+      mirror: !(spec.kind === 'terminal' && spec.hi == null && endTs - m.startTs.toNumber() <= 12 * 3600),
+      hit,
     } satisfies CradaPmMarket;
   }).sort((x, y) => Number(x.resolved) - Number(y.resolved) || x.endTs - y.endTs);
   return { markets, cluster: CLUSTER, builder: builderAddress().toBase58() };
