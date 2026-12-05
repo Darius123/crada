@@ -26,7 +26,7 @@ export async function movers(): Promise<{ moves: Mover[]; coins: Record<Asset, n
   const [sig, poly, kal, edge] = await Promise.all([
     json<{ signals: Sig[] }>(signalsGET()),
     json<{ markets: { id: string; question: string; category: string; image?: string; volume24h: number; endDate: string; outcomes?: { name: string; probability: number }[] }[] }>(marketsGET()),
-    json<{ markets: { id: string; question: string; event?: string; category: string; image?: string; volume24h: number; closeTime: number }[] }>(dflowGET(req())),
+    json<{ markets: { id: string; question: string; event?: string; category: string; image?: string; volume24h: number; closeTime: number }[] }>(dflowGET()),
     json<{ assets: Record<Asset, { change24h: number }> }>(edgeGET(req())),
   ]);
   const coins = { BTC: edge?.assets.BTC.change24h ?? 0, ETH: edge?.assets.ETH.change24h ?? 0, SOL: edge?.assets.SOL.change24h ?? 0 };
