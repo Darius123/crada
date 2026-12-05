@@ -15,7 +15,7 @@ function headers(): Record<string, string> {
     : { Accept: 'application/json', 'x-cg-demo-api-key': KEY };
 }
 
-async function cg<T>(path: string, revalidate: number): Promise<T> {
+export async function cg<T>(path: string, revalidate: number): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { headers: headers(), next: { revalidate } });
   if (!res.ok) throw new Error(`CoinGecko ${path.split('?')[0]} returned ${res.status}`);
   return res.json() as Promise<T>;
