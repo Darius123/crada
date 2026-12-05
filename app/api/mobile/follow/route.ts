@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { followTrader, getFollowing, unfollowTrader } from '@/lib/redis';
 import { getActivity } from '@/lib/polymarket-data';
+import { sessionWallet } from '@/lib/mobile-auth';
 
 /**
  * Crada mobile follows, keyed by the phone's connected Solana wallet (`sol:<address>`).
- * GET ?wallet=  → { addresses, traders: latest trades of each }   POST/DELETE { wallet, address }
+ * GET ?wallet=  → { addresses, traders: latest trades of each }   POST/DELETE { wallet, address } + x-crada-session
  */
 const SOL = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const EVM = /^0x[0-9a-fA-F]{40}$/;
@@ -29,6 +30,7 @@ export async function GET(req: NextRequest) {
 async function change(req: NextRequest, on: boolean) {
   const { wallet, address } = (await req.json().catch(() => ({}))) as { wallet?: string; address?: string };
   if (!wallet || !SOL.test(wallet) || !address || !EVM.test(address)) return NextResponse.json({ error: 'wallet and address required' }, { status: 400 });
+  if (sessionWallet(req.headers.get('x-crada-session')) !== wallet) return NextResponse.json({ error: 'sign in required' }, { status: 401 });
   try {
     await (on ? followTrader : unfollowTrader)(key(wallet), address.toLowerCase());
     return NextResponse.json({ ok: true, following: on });
