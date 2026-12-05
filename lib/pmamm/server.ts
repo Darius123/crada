@@ -241,3 +241,8 @@ export async function dripGas(wallet: string): Promise<{ sent: boolean; sol: num
   dripped.set(wallet, Date.now());
   return { sent: true, sol: sol + GAS_SOL, tx };
 }
+
+/** For the mobile trading routes. */
+export const pmConnection = conn;
+export const pmReadClient = readClient;
+export const PM_USDC = NET.usdc;
