@@ -5,10 +5,10 @@
  */
 import { ComputeBudgetProgram, PublicKey, Transaction, type TransactionInstruction } from '@solana/web3.js';
 import { createAssociatedTokenAccountInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
-import { PROTOCOL_DAO, type SwapDirection } from '@pm-amm/sdk';
+import { PROTOCOL_DAO, deriveNoMint, deriveYesMint, type SwapDirection } from '@pm-amm/sdk';
 import { marketState, minOutput, quoteSwap } from './helpers';
 import { fundBurner, getBalances } from './burner';
-import { PM_USDC, dripGas, pmConnection, pmReadClient } from './server';
+import { PM_USDC, PROGRAM_ID, dripGas, pmConnection, pmReadClient } from './server';
 
 export type Action = { kind: 'buy'; side: 'yes' | 'no'; usdc: number } | { kind: 'sell'; side: 'yes' | 'no'; shares: number } | { kind: 'claim' };
 
@@ -62,10 +62,9 @@ export async function submitSigned(signedB64: string) {
 export async function walletState(wallet: string, marketAddrs: string[]) {
   const owner = new PublicKey(wallet);
   const conn = pmConnection();
-  const [bal, toks, accts] = await Promise.all([
+  const [bal, toks] = await Promise.all([
     getBalances(conn, owner),
     conn.getParsedTokenAccountsByOwner(owner, { programId: new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') }),
-    Promise.all(marketAddrs.map((a) => pmReadClient().fetchMarket(new PublicKey(a)).catch(() => null))),
   ]);
   const held = new Map<string, number>();
   for (const t of toks.value) {
@@ -73,10 +72,9 @@ export async function walletState(wallet: string, marketAddrs: string[]) {
     held.set(info.mint, (held.get(info.mint) ?? 0) + (info.tokenAmount.uiAmount ?? 0));
   }
   const positions = marketAddrs
-    .map((a, i) => {
-      const m = accts[i];
-      if (!m) return null;
-      return { market: a, yes: held.get((m.yesMint as PublicKey).toBase58()) ?? 0, no: held.get((m.noMint as PublicKey).toBase58()) ?? 0 };
+    .map((a) => {
+      const pk = new PublicKey(a);
+      return { market: a, yes: held.get(deriveYesMint(PROGRAM_ID, pk).toBase58()) ?? 0, no: held.get(deriveNoMint(PROGRAM_ID, pk).toBase58()) ?? 0 };
     })
     .filter((p): p is { market: string; yes: number; no: number } => !!p && (p.yes > 0.000001 || p.no > 0.000001));
   return { sol: bal.sol, usdc: bal.usdc, usdcMint: PM_USDC.toBase58(), positions };
@@ -89,4 +87,13 @@ export async function fundWallet(wallet: string) {
   const bal = await getBalances(pmConnection(), owner);
   const gas = bal.sol < 0.01 ? await dripGas(wallet).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'gas failed' })) : null;
   return { usdc, gas, balances: await getBalances(pmConnection(), owner) };
+}
+
+/** Exact output for a buy or sell right now (program math, fee included), without a wallet. */
+export async function quoteTrade(marketAddr: string, side: 'yes' | 'no', kind: 'buy' | 'sell', amount: number) {
+  const m = await pmReadClient().fetchMarket(new PublicKey(marketAddr));
+  if (!m) throw new Error('market not found');
+  const dir: SwapDirection = kind === 'buy' ? (side === 'yes' ? 'usdcToYes' : 'usdcToNo') : side === 'yes' ? 'yesToUsdc' : 'noToUsdc';
+  const q = quoteSwap(m, dir, Math.floor(amount * 1e6));
+  return { out: q.out / 1e6, price: marketState(m).price };
 }
