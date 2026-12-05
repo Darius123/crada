@@ -15,8 +15,8 @@ async function hmac(data: string): Promise<string> {
   return b64u(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
 }
 
-export async function signGate(subject: string, now = Math.floor(Date.now() / 1000)): Promise<string> {
-  const body = `${b64u(enc.encode(subject))}.${now + GATE_TTL}`;
+export async function signGate(subject: string, now = Math.floor(Date.now() / 1000), ttl = GATE_TTL): Promise<string> {
+  const body = `${b64u(enc.encode(subject))}.${now + ttl}`;
   return `${body}.${await hmac(body)}`;
 }
 
@@ -36,4 +36,10 @@ export async function verifyGate(value: string | undefined, now = Math.floor(Dat
   } catch {
     return false;
   }
+}
+
+/** The subject of a valid gate cookie ('judge' for judge links), or null. */
+export async function gateSubject(value: string | undefined): Promise<string | null> {
+  if (!value || !(await verifyGate(value))) return null;
+  return Buffer.from(value.split('.')[0], 'base64url').toString('utf8');
 }

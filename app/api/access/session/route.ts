@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { isAllowed } from '@/lib/allowlist';
-import { GATE_COOKIE, GATE_TTL, signGate } from '@/lib/gate';
+import { GATE_COOKIE, GATE_TTL, gateSubject, signGate } from '@/lib/gate';
+import { cookies } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'invalid_token' }, { status: 401 });
   }
   const ids = linked.flatMap(a => [a.address, a.email]).filter((v): v is string => typeof v === 'string');
+  // judges came in through /judge: signing in must not lock them out
+  const judge = (await gateSubject((await cookies()).get(GATE_COOKIE)?.value)) === 'judge';
+  if (judge) return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
   const ok = await isAllowed(ids);
   const res = NextResponse.json({ ok }, { status: ok ? 200 : 403, headers: { 'Cache-Control': 'no-store' } });
   if (ok) res.cookies.set(GATE_COOKIE, await signGate(sub), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: GATE_TTL });

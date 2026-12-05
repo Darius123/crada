@@ -11,7 +11,7 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (pathname === '/') return NextResponse.next();
   // public pages: legal (the dApp Store requires them) and Android app links
-  if (['/terms', '/privacy'].includes(pathname) || pathname.startsWith('/.well-known/')) return NextResponse.next();
+  if (['/terms', '/privacy', '/judge'].includes(pathname) || pathname.startsWith('/.well-known/')) return NextResponse.next();
   if (PUBLIC_API.some(p => pathname === p || pathname.startsWith(p))) return NextResponse.next();
   if (await verifyGate(req.cookies.get(GATE_COOKIE)?.value)) return NextResponse.next();
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'members_only' }, { status: 401 });

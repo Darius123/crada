@@ -51,8 +51,15 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
   const [access, setAccess] = useState<boolean | null>(null);
   const [checkedFor, setCheckedFor] = useState<string | null>(null);
 
+  // Judges open /judge?code=…; it sets a crada_judge flag next to the gate cookie (null = not read yet).
+  const [judge, setJudge] = useState<boolean | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setJudge(/(?:^|; )crada_judge=1/.test(document.cookie)), 0);
+    return () => clearTimeout(t);
+  }, []);
+
   // The terminal is members-only: signed-out visitors go back to the landing page.
-  useEffect(() => { if (ready && !authenticated) router.replace('/'); }, [ready, authenticated, router]);
+  useEffect(() => { if (ready && !authenticated && judge === false) router.replace('/'); }, [ready, authenticated, judge, router]);
 
   // Every email and wallet linked to this account (shown on the private-beta screen).
   const ids = (user?.linkedAccounts ?? []).flatMap(a => {
@@ -81,7 +88,7 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
     return () => clearTimeout(t);
   }, [ready, authenticated, idKey]);
 
-  if (ready && authenticated && checkedFor === idKey && access === false) {
+  if (!judge && ready && authenticated && checkedFor === idKey && access === false) {
     return (
       <div className={`terminal ${ui.variable} ${num.variable}`} style={{ display: 'grid', placeItems: 'center', padding: 24 }}>
         <div className="card" style={{ maxWidth: 420, padding: 28, textAlign: 'center' }}>
@@ -101,7 +108,7 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
     );
   }
 
-  if (!ready || !authenticated || checkedFor !== idKey || access !== true) {
+  if (judge === null || (!judge && (!ready || !authenticated || checkedFor !== idKey || access !== true))) {
     return (
       <div className={`terminal ${ui.variable} ${num.variable}`} style={{ display: 'grid', placeItems: 'center' }}>
         <div style={{ width: 24, height: 24, borderRadius: '50%', border: '2px solid #7c3aed', borderTopColor: 'transparent' }} className="animate-spin" aria-label="Loading" />
