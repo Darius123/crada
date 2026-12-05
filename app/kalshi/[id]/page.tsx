@@ -223,7 +223,7 @@ export default function KalshiMarketPage() {
                 <button aria-pressed={pick === 'yes'} onClick={() => setSide('yes')}>Buy YES <span className="num">{yesAsk != null ? cents(yesAsk) : '—'}</span></button>
                 <button aria-pressed={pick === 'no'} onClick={() => setSide('no')}>Buy NO <span className="num">{noAsk != null ? cents(noAsk) : '—'}</span></button>
               </div>
-              {m && mkLink(m.tradeUrl, `Buy ${pick.toUpperCase()} on DFlow`)}
+              {m && mkLink(m.tradeUrl, `Buy ${pick.toUpperCase()} on Kalshi`)}
               <button className="btn wide" onClick={() => {
                 setAi('loading');
                 fetch(`/api/kalshi/${id}/analyze`).then(r => r.json()).then(d => setAi(d.analysis ?? 'error')).catch(() => setAi('error'));

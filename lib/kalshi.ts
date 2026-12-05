@@ -72,7 +72,8 @@ export interface KalshiRaw {
 const num = (v?: string | null) => (v == null || v === '' ? null : parseFloat(v));
 export const seriesOf = (eventTicker: string) => eventTicker.split('-')[0];
 export const seriesImage = (eventTicker: string) => `https://kalshi-public-docs.s3.amazonaws.com/series-images-webp/${seriesOf(eventTicker)}.webp`;
-export const tradeUrl = (eventTicker: string) => `https://dflow.net/prediction/${eventTicker}`;
+// Kalshi's own event page until DFlow API access lands (then trades route through DFlow on Solana)
+export const tradeUrl = (eventTicker: string) => `https://kalshi.com/events/${eventTicker}`;
 
 /** One market, normalised to the shape the app's Kalshi pages use. */
 export function toMarket(m: KalshiRaw) {

@@ -117,7 +117,7 @@ export default function Landing({ onEnter }: { onEnter: () => void }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <Link href="/"><img src="/crada-logo.png" alt="Crada" width={1600} height={800} /></Link>
           <ul>
-            <li><a href="#features">Features</a></li><li><a href="#edge">Edge</a></li><li><a href="#pricing">Pricing</a></li><li><button onClick={onEnter} style={{ background: 'none', border: 0, color: 'var(--soft)', cursor: 'pointer' }}>Sign in</button></li>
+            <li><a href="#features">Features</a></li><li><a href="#edge">Edge</a></li><li><a href="#pricing">Pricing</a></li><li><button onClick={onEnter} style={{ background: 'none', border: 0, color: 'var(--soft)', cursor: 'pointer' }}>Open the terminal</button></li>
             <li><button className="btn" onClick={onEnter}>Open the terminal</button></li>
           </ul>
         </nav>

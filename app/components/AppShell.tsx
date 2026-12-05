@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { usePrivy, useIdentityToken } from '@privy-io/react-auth';
+import { usePrivy } from '@privy-io/react-auth';
 import { Public_Sans, IBM_Plex_Mono } from 'next/font/google';
 import '@/app/terminal.css';
 
@@ -34,10 +34,8 @@ export const NAV: { label: NavKey; path: string }[] = [
 /** Terminal shell: icon rail, top bar (breadcrumb, search, live, wallet), canvas. */
 export default function AppShell({ active, crumb, children }: { active: NavKey | null; crumb: ReactNode; children: ReactNode }) {
   const router = useRouter();
-  const { login, logout: privyLogout, authenticated, ready, user } = usePrivy();
-  const { identityToken } = useIdentityToken();
-  // sign out of Privy and drop the private-beta cookie
-  const logout = () => fetch('/api/access/session', { method: 'DELETE' }).catch(() => {}).then(() => privyLogout());
+  const { login, logout: privyLogout, authenticated, user } = usePrivy();
+  const logout = () => privyLogout();
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState(false);
   // side menu: collapsed icons by default, the Crada logo toggles labels (remembered per browser)
@@ -47,75 +45,6 @@ export default function AppShell({ active, crumb, children }: { active: NavKey |
     return () => clearTimeout(t);
   }, []);
   const toggleRail = () => setWide(w => { const n = !w; try { localStorage.setItem('crada-rail', n ? 'wide' : 'narrow'); } catch { /* storage blocked */ } return n; });
-  // private beta: null = checking, true = allowlisted, false = not on the list
-  const [access, setAccess] = useState<boolean | null>(null);
-  const [checkedFor, setCheckedFor] = useState<string | null>(null);
-
-  // Judges open /judge?code=…; it sets a crada_judge flag next to the gate cookie (null = not read yet).
-  const [judge, setJudge] = useState<boolean | null>(null);
-  useEffect(() => {
-    const t = setTimeout(() => setJudge(/(?:^|; )crada_judge=1/.test(document.cookie)), 0);
-    return () => clearTimeout(t);
-  }, []);
-
-  // The terminal is members-only: signed-out visitors go back to the landing page.
-  useEffect(() => { if (ready && !authenticated && judge === false) router.replace('/'); }, [ready, authenticated, judge, router]);
-
-  // Every email and wallet linked to this account (shown on the private-beta screen).
-  const ids = (user?.linkedAccounts ?? []).flatMap(a => {
-    const x = a as { address?: string; email?: string };
-    return [x.address, x.email].filter((v): v is string => !!v);
-  });
-  // The server checks Privy's signed identity token against the allowlist and sets the gate cookie.
-  const idKey = identityToken ?? '';
-  useEffect(() => {
-    if (!authenticated || !idKey) return;
-    let cancelled = false;
-    const attempt = (n: number) => fetch('/api/access/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: idKey }) })
-      .then(r => {
-        if (cancelled) return;
-        if (r.ok || r.status === 403 || n >= 3) { setAccess(r.ok); setCheckedFor(idKey); return; }
-        setTimeout(() => { if (!cancelled) attempt(n + 1); }, 1500 * (n + 1)); // verification hiccup: retry
-      })
-      .catch(() => { if (!cancelled) { if (n < 3) setTimeout(() => attempt(n + 1), 1500 * (n + 1)); else { setAccess(false); setCheckedFor(idKey); } } });
-    attempt(0);
-    return () => { cancelled = true; };
-  }, [authenticated, idKey]);
-  // No identity token shortly after sign-in means it can't be verified: treat as not on the list.
-  useEffect(() => {
-    if (!ready || !authenticated || idKey) return;
-    const t = setTimeout(() => { setAccess(false); setCheckedFor(''); }, 6000);
-    return () => clearTimeout(t);
-  }, [ready, authenticated, idKey]);
-
-  if (!judge && ready && authenticated && checkedFor === idKey && access === false) {
-    return (
-      <div className={`terminal ${ui.variable} ${num.variable}`} style={{ display: 'grid', placeItems: 'center', padding: 24 }}>
-        <div className="card" style={{ maxWidth: 420, padding: 28, textAlign: 'center' }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/crada-icon.png" alt="Crada" width={40} height={40} style={{ margin: '0 auto 16px' }} />
-          <h1 style={{ fontSize: 20, fontWeight: 600 }}>Crada is in private beta</h1>
-          <p className="muted" style={{ marginTop: 8 }}>
-            The terminal is open to invited members only for now. You&apos;re signed in as <b>{user?.email?.address ?? (ids[0] ? `${ids[0].slice(0, 4)}…${ids[0].slice(-4)}` : 'this account')}</b>, which isn&apos;t on the list yet.
-          </p>
-          <p className="muted" style={{ marginTop: 8 }}>Follow <a href="https://x.com/CradaHQ" target="_blank" rel="noreferrer" style={{ color: 'var(--text)', textDecoration: 'underline' }}>@CradaHQ</a> for access.</p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
-            <button className="btn wide" onClick={() => { logout().then(() => router.replace('/')); }}>Sign out</button>
-            <Link className="btn wide primary" href="/">Back home</Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (judge === null || (!judge && (!ready || !authenticated || checkedFor !== idKey || access !== true))) {
-    return (
-      <div className={`terminal ${ui.variable} ${num.variable}`} style={{ display: 'grid', placeItems: 'center' }}>
-        <div style={{ width: 24, height: 24, borderRadius: '50%', border: '2px solid #7c3aed', borderTopColor: 'transparent' }} className="animate-spin" aria-label="Loading" />
-      </div>
-    );
-  }
-
   const sol = user?.linkedAccounts?.find(a => a.type === 'wallet' && 'chainType' in a && a.chainType === 'solana') as { address?: string } | undefined;
   const who = sol?.address ? `${sol.address.slice(0, 4)}…${sol.address.slice(-4)}` : user?.email?.address ?? 'Connected';
 

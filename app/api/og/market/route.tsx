@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
               <img src={`${origin}/crada-logo.png`} alt="Crada" style={{ height: '48px', width: 'auto' }} />
             </div>
             <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: '14px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.15em' }}>
-              {source === 'kalshi' ? 'Kalshi via DFlow' : 'Polymarket'}
+              {source === 'kalshi' ? 'Kalshi' : 'Polymarket'}
             </span>
           </div>
 

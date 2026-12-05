@@ -31,7 +31,7 @@ export async function GET(
         content: `You are Crada Intelligence — an elite prediction market analyst with insider-level pattern recognition. Be sharp, specific, and confident.
 
 MARKET: ${m.title}
-PLATFORM: Kalshi (via DFlow on Solana)
+PLATFORM: Kalshi
 PROBABILITY (YES): ${yesPct}¢
 24H VOLUME: $${(volume24h / 1000).toFixed(1)}K
 TOTAL VOLUME: $${(volume / 1_000_000).toFixed(2)}M
